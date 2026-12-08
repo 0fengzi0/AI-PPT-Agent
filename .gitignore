@@ -1,0 +1,27 @@
+# Secrets and machine-specific state
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+secrets/
+local-config/
+
+# Generated application and dependency outputs
+node_modules/
+frontend/dist/
+dist/
+out/
+coverage/
+*.log
+
+# Runtime projects belong outside the source tree by default
+.local/
+workspace/
+*.db
+*.db-wal
+*.db-shm
+
+# OS metadata
+.DS_Store
+Thumbs.db

@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI PPT Agent Deck Scene v0.1",
+  "description": "Design-stage exchange contract. Geometry, IDs, assets and data consistency also require semantic validation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "id", "revision", "title", "canvas", "theme", "frame", "assets", "slides"],
+  "properties": {
+    "schemaVersion": {"const": "0.1.0"},
+    "id": {"$ref": "#/$defs/id"},
+    "revision": {"type": "integer", "minimum": 1},
+    "title": {"type": "string", "minLength": 1},
+    "canvas": {"$ref": "#/$defs/canvas"},
+    "theme": {"$ref": "#/$defs/theme"},
+    "frame": {"$ref": "#/$defs/frame"},
+    "assets": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
+    "slides": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/slide"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"},
+    "color": {"type": "string", "pattern": "^#[A-Fa-f0-9]{6}$"},
+    "canvas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["widthPx", "heightPx", "widthIn", "heightIn"],
+      "properties": {
+        "widthPx": {"type": "integer", "minimum": 1},
+        "heightPx": {"type": "integer", "minimum": 1},
+        "widthIn": {"type": "number", "exclusiveMinimum": 0},
+        "heightIn": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "revision", "name", "bodyFont", "displayFont", "colors"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"type": "integer", "minimum": 1},
+        "name": {"type": "string"},
+        "bodyFont": {"type": "string", "minLength": 1},
+        "displayFont": {"type": "string", "minLength": 1},
+        "colors": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/color"}}
+      }
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["headerHeightPx", "footerHeightPx", "showPageNumber"],
+      "properties": {
+        "headerHeightPx": {"type": "number", "minimum": 0},
+        "footerHeightPx": {"type": "number", "minimum": 0},
+        "headerText": {"type": "string"},
+        "footerText": {"type": "string"},
+        "showPageNumber": {"type": "boolean"}
+      }
+    },
+    "box": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y", "w", "h"],
+      "properties": {
+        "x": {"type": "number", "minimum": 0},
+        "y": {"type": "number", "minimum": 0},
+        "w": {"type": "number", "exclusiveMinimum": 0},
+        "h": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "mime", "sha256", "widthPx", "heightPx"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "path": {"type": "string", "pattern": "^assets/sha256/[a-f0-9]{64}[.](png|jpg|jpeg|webp)$"},
+        "mime": {"enum": ["image/png", "image/jpeg", "image/webp"]},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "widthPx": {"type": "integer", "minimum": 1},
+        "heightPx": {"type": "integer", "minimum": 1},
+        "provenance": {"type": "string"}
+      }
+    },
+    "slide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "revision", "title", "background", "nodes"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"type": "integer", "minimum": 1},
+        "title": {"type": "string"},
+        "background": {"$ref": "#/$defs/color"},
+        "referenceImageAssetId": {"$ref": "#/$defs/id"},
+        "referenceRegion": {"$ref": "#/$defs/box"},
+        "notes": {"type": "array", "items": {"type": "string"}},
+        "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}}
+      }
+    },
+    "node": {
+      "type": "object",
+      "allOf": [
+        {"$ref": "#/$defs/nodeBase"},
+        {"oneOf": [
+          {"$ref": "#/$defs/textNode"},
+          {"$ref": "#/$defs/shapeNode"},
+          {"$ref": "#/$defs/imageNode"},
+          {"$ref": "#/$defs/tableNode"},
+          {"$ref": "#/$defs/chartNode"}
+        ]}
+      ],
+      "unevaluatedProperties": false
+    },
+    "nodeBase": {
+      "type": "object",
+      "required": ["id", "type", "role", "box", "z"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "type": {"enum": ["text", "shape", "image", "table", "chart"]},
+        "role": {"type": "string", "minLength": 1},
+        "box": {"$ref": "#/$defs/box"},
+        "z": {"type": "integer"},
+        "sourceRefs": {"type": "array", "uniqueItems": true, "items": {"type": "string"}}
+      }
+    },
+    "textStyle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fontFamily", "fontSizePt", "color", "align", "verticalAlign", "paddingPx"],
+      "properties": {
+        "fontFamily": {"type": "string", "minLength": 1},
+        "fontSizePt": {"type": "number", "exclusiveMinimum": 0},
+        "color": {"$ref": "#/$defs/color"},
+        "bold": {"type": "boolean"},
+        "italic": {"type": "boolean"},
+        "align": {"enum": ["left", "center", "right"]},
+        "verticalAlign": {"enum": ["top", "middle", "bottom"]},
+        "lineHeight": {"type": "number", "minimum": 1},
+        "paddingPx": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "number", "minimum": 0}}
+      }
+    },
+    "textNode": {
+      "type": "object",
+      "required": ["text", "style"],
+      "properties": {
+        "type": {"const": "text"},
+        "text": {"type": "string"},
+        "style": {"$ref": "#/$defs/textStyle"}
+      }
+    },
+    "shapeNode": {
+      "type": "object",
+      "required": ["shape", "fill", "strokeColor", "strokeWidthPt"],
+      "properties": {
+        "type": {"const": "shape"},
+        "shape": {"enum": ["rect", "roundRect", "ellipse"]},
+        "fill": {"$ref": "#/$defs/color"},
+        "strokeColor": {"$ref": "#/$defs/color"},
+        "strokeWidthPt": {"type": "number", "minimum": 0},
+        "cornerRadiusPx": {"type": "number", "minimum": 0}
+      }
+    },
+    "imageNode": {
+      "type": "object",
+      "required": ["assetId", "fit", "alt"],
+      "properties": {
+        "type": {"const": "image"},
+        "assetId": {"$ref": "#/$defs/id"},
+        "fit": {"enum": ["contain", "cover"]},
+        "alt": {"type": "string"},
+        "crop": {
+          "description": "Normalized source coordinates. x+w and y+h must be <=1.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["x", "y", "w", "h"],
+          "properties": {
+            "x": {"type": "number", "minimum": 0, "maximum": 1},
+            "y": {"type": "number", "minimum": 0, "maximum": 1},
+            "w": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+            "h": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}
+          }
+        }
+      }
+    },
+    "tableNode": {
+      "type": "object",
+      "required": ["columns", "rows", "style"],
+      "properties": {
+        "type": {"const": "table"},
+        "columns": {"type": "array", "minItems": 1, "items": {"type": "number", "exclusiveMinimum": 0}},
+        "rows": {"type": "array", "minItems": 1, "items": {"type": "array", "minItems": 1, "items": {"type": "string"}}},
+        "style": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fontFamily", "fontSizePt", "textColor", "headerFill", "bodyFill", "borderColor", "cellPaddingPx"],
+          "properties": {
+            "fontFamily": {"type": "string", "minLength": 1},
+            "fontSizePt": {"type": "number", "exclusiveMinimum": 0},
+            "textColor": {"$ref": "#/$defs/color"},
+            "headerFill": {"$ref": "#/$defs/color"},
+            "bodyFill": {"$ref": "#/$defs/color"},
+            "borderColor": {"$ref": "#/$defs/color"},
+            "cellPaddingPx": {"type": "number", "minimum": 0}
+          }
+        }
+      }
+    },
+    "chartNode": {
+      "type": "object",
+      "required": ["chartType", "categories", "series", "style"],
+      "properties": {
+        "type": {"const": "chart"},
+        "chartType": {"enum": ["column", "line"]},
+        "categories": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "series": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["name", "values", "color"],
+            "properties": {
+              "name": {"type": "string"},
+              "values": {"type": "array", "minItems": 1, "items": {"type": "number"}},
+              "color": {"$ref": "#/$defs/color"}
+            }
+          }
+        },
+        "style": {
+          "type": "object", "additionalProperties": false,
+          "required": ["fontFamily", "fontSizePt", "showLegend"],
+          "properties": {
+            "fontFamily": {"type": "string", "minLength": 1},
+            "fontSizePt": {"type": "number", "exclusiveMinimum": 0},
+            "showLegend": {"type": "boolean"}
+          }
+        }
+      }
+    }
+  }
+}

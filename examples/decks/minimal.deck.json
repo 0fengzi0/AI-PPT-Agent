@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "0.1.0",
+  "id": "deck-demo",
+  "revision": 1,
+  "title": "AI PPT Agent 契约示例",
+  "canvas": {"widthPx": 1920, "heightPx": 1080, "widthIn": 13.333333333333334, "heightIn": 7.5},
+  "theme": {
+    "id": "theme-demo", "revision": 1, "name": "蓝青演示示例",
+    "bodyFont": "Microsoft YaHei", "displayFont": "Microsoft YaHei",
+    "colors": ["#123047", "#19A7AE", "#F5F9FC", "#FFFFFF"]
+  },
+  "frame": {"headerHeightPx": 0, "footerHeightPx": 64, "footerText": "AI PPT Agent · 数据契约示例", "showPageNumber": true},
+  "assets": [],
+  "slides": [
+    {
+      "id": "s01", "revision": 1, "title": "创作闭环", "background": "#F5F9FC",
+      "notes": ["仅用于协议和渲染验证，不代表产品已实现。此示例不含图片；P0 仍须另测真实图片和裁切。"],
+      "nodes": [
+        {"id": "s01-accent", "type": "shape", "role": "accent", "box": {"x": 120, "y": 180, "w": 18, "h": 570}, "z": 0, "shape": "rect", "fill": "#19A7AE", "strokeColor": "#19A7AE", "strokeWidthPt": 0},
+        {"id": "s01-title", "type": "text", "role": "title", "box": {"x": 190, "y": 240, "w": 1520, "h": 220}, "z": 10, "text": "从想法到可编辑演示文稿", "style": {"fontFamily": "Microsoft YaHei", "fontSizePt": 42, "color": "#123047", "bold": true, "align": "left", "verticalAlign": "middle", "paddingPx": [0, 0, 0, 0], "lineHeight": 1.15}},
+        {"id": "s01-body", "type": "text", "role": "body", "box": {"x": 194, "y": 520, "w": 1480, "h": 190}, "z": 10, "text": "生成视觉参考 · 编辑 HTML 幻灯片 · 导出原生 PPTX", "style": {"fontFamily": "Microsoft YaHei", "fontSizePt": 24, "color": "#123047", "align": "left", "verticalAlign": "top", "paddingPx": [0, 0, 0, 0], "lineHeight": 1.3}}
+      ]
+    },
+    {
+      "id": "s02", "revision": 1, "title": "原生对象范围", "background": "#FFFFFF",
+      "notes": ["简单非合并表格的契约示例。"],
+      "nodes": [
+        {"id": "s02-title", "type": "text", "role": "title", "box": {"x": 120, "y": 100, "w": 1680, "h": 150}, "z": 10, "text": "按对象说明可编辑范围", "style": {"fontFamily": "Microsoft YaHei", "fontSizePt": 32, "color": "#123047", "bold": true, "align": "left", "verticalAlign": "middle", "paddingPx": [0, 0, 0, 0]}},
+        {"id": "s02-table", "type": "table", "role": "evidence", "box": {"x": 120, "y": 330, "w": 1680, "h": 520}, "z": 10, "columns": [400, 640, 640], "rows": [["对象", "导出方式", "用户可做的修改"], ["正文", "原生文本框", "修改内容与样式"], ["结构图形", "原生形状", "调整位置、大小与颜色"], ["照片与复杂插画", "图片对象", "移动、裁切与替换"]], "style": {"fontFamily": "Microsoft YaHei", "fontSizePt": 20, "textColor": "#123047", "headerFill": "#DFF2F3", "bodyFill": "#FFFFFF", "borderColor": "#C5D9E2", "cellPaddingPx": 20}}
+      ]
+    },
+    {
+      "id": "s03", "revision": 1, "title": "示例图表", "background": "#FFFFFF",
+      "notes": ["图中数字为虚构演示数据，不是性能测量。分类和数值来自 Scene，不从设计图猜测。"],
+      "nodes": [
+        {"id": "s03-title", "type": "text", "role": "title", "box": {"x": 120, "y": 100, "w": 1680, "h": 150}, "z": 10, "text": "图表保存原始数据", "style": {"fontFamily": "Microsoft YaHei", "fontSizePt": 32, "color": "#123047", "bold": true, "align": "left", "verticalAlign": "middle", "paddingPx": [0, 0, 0, 0]}},
+        {"id": "s03-chart", "type": "chart", "role": "evidence", "box": {"x": 180, "y": 320, "w": 1560, "h": 520}, "z": 10, "chartType": "column", "categories": ["示例 A", "示例 B", "示例 C"], "series": [{"name": "虚构示例值", "values": [4, 7, 5], "color": "#19A7AE"}], "style": {"fontFamily": "Microsoft YaHei", "fontSizePt": 18, "showLegend": true}},
+        {"id": "s03-caption", "type": "text", "role": "caption", "box": {"x": 180, "y": 880, "w": 1560, "h": 80}, "z": 10, "text": "数据仅用于结构验证，不代表任何真实业务或性能结果。", "style": {"fontFamily": "Microsoft YaHei", "fontSizePt": 14, "color": "#123047", "align": "left", "verticalAlign": "top", "paddingPx": [0, 0, 0, 0]}}
+      ]
+    }
+  ]
+}
