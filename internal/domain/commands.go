@@ -26,6 +26,8 @@ type Command struct {
 	Series     []Series                   `json:"series,omitempty"`
 	Order      []string                   `json:"order,omitempty"`
 	Theme      *Theme                     `json:"theme,omitempty"`
+	Animations *[]Animation               `json:"animations,omitempty"`
+	Transition *Transition                `json:"transition,omitempty"`
 }
 type Scope struct {
 	SlideIDs  []string `json:"slideIds"`
@@ -41,6 +43,7 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 		return Deck{}, fmt.Errorf("SCHEMA_INVALID: 命令数量无效")
 	}
 	d := Clone(base)
+	d.SchemaVersion = SceneVersion
 	changed := map[string]bool{}
 	for _, c := range commands {
 		if scope != nil && !scope.WholeDeck {
@@ -51,7 +54,7 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 				return Deck{}, fmt.Errorf("SCOPE_VIOLATION: 修改超出选中对象")
 			}
 			if len(scope.NodeIDs) > 0 {
-				allowed := map[string]bool{"SetText": true, "SetNodeStyle": true, "MoveNode": true, "ResizeNode": true, "ReplaceNode": true, "RemoveNode": true, "ReplaceAsset": true, "SetTableCells": true, "SetChartData": true}
+				allowed := map[string]bool{"SetText": true, "SetNodeStyle": true, "MoveNode": true, "ResizeNode": true, "ReplaceNode": true, "RemoveNode": true, "ReplaceAsset": true, "SetTableCells": true, "SetChartData": true, "SetNodeAnimations": true}
 				if !allowed[c.Type] {
 					return Deck{}, fmt.Errorf("SCOPE_VIOLATION: 对象范围不允许整页或新对象操作")
 				}
@@ -117,6 +120,13 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 		s := &d.Slides[si]
 		changed[s.ID] = true
 		switch c.Type {
+		case "SetSlideAnimations":
+			if c.Animations == nil { return Deck{}, fmt.Errorf("ANIMATION_INVALID: 缺少动画列表") }
+			s.Animations = append([]Animation{}, (*c.Animations)...)
+			continue
+		case "SetSlideTransition":
+			s.Transition = c.Transition
+			continue
 		case "RemoveSlide":
 			if len(d.Slides) == 1 {
 				return Deck{}, fmt.Errorf("至少保留一页")
@@ -182,6 +192,19 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 		}
 		n := &s.Nodes[ni]
 		switch c.Type {
+		case "SetNodeAnimations":
+			if c.Animations == nil { return Deck{}, fmt.Errorf("ANIMATION_INVALID: 缺少动画列表") }
+			for _, a := range *c.Animations {
+				if a.NodeID != c.NodeID { return Deck{}, fmt.Errorf("SCOPE_VIOLATION: 动画目标超出指定对象") }
+			}
+			next := []Animation{}
+			inserted := false
+			for _, a := range s.Animations {
+				if a.NodeID != c.NodeID { next = append(next, a); continue }
+				if !inserted { next = append(next, (*c.Animations)...); inserted = true }
+			}
+			if !inserted { next = append(next, (*c.Animations)...) }
+			s.Animations = next
 		case "SetText":
 			if n.Type != "text" || c.Text == nil {
 				return Deck{}, fmt.Errorf("文字对象无效")
@@ -233,6 +256,9 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 			*n = *c.Node
 		case "RemoveNode":
 			s.Nodes = append(s.Nodes[:ni], s.Nodes[ni+1:]...)
+			animations := []Animation{}
+			for _, a := range s.Animations { if a.NodeID != c.NodeID { animations = append(animations, a) } }
+			s.Animations = animations
 		case "ReplaceAsset":
 			if n.Type != "image" {
 				return Deck{}, fmt.Errorf("不是图片")

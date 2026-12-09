@@ -49,4 +49,6 @@
 
 文件入口：[SVG 源文件](../resources/brand/ai-ppt-agent-icon.svg)、[1024 像素 PNG](../resources/brand/ai-ppt-agent-icon-1024.png)、[Windows ICO](../resources/brand/ai-ppt-agent.ico)、[离线预览](../resources/brand/preview.html)、[资源与验证说明](../resources/brand/README.md)。PNG 包含 16、24、32、48、64、128、256、512、1024 像素；ICO 内含 16–256 像素的七个图层。
 
-已查看本机 Edge 渲染的主图和浅色/深色、单色/反白、16–96 像素预览，检查 PNG 尺寸与透明边角、ICO 目录和内嵌图像。16 像素下内部布局细节减弱。尚未接入应用或安装包，未检查系统加载和其他平台桌面显示；此设计资源交付不代表 U02/Q03 整项通过。
+已查看本机 Edge 渲染的主图和浅色/深色、单色/反白、16–96 像素预览，检查 PNG 尺寸与透明边角、ICO 目录和内嵌图像。16 像素下内部布局细节减弱。
+
+用户随后要求接入应用：导航区和编辑器标题区已替换占位字母，网页图标提供 SVG/ICO，Windows EXE 已嵌入多尺寸资源。已查看两档尺寸的实际浏览器界面，并核对 EXE 资源和实际窗口加载的图标。构建入口、验证证据和未检查边界见[运行说明](19-running-and-testing.md)。安装包、Explorer/任务栏实际显示、macOS/Linux 图标和原生整窗视觉仍未验证，U02/Q03 整项保持未完成。

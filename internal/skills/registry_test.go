@@ -1,0 +1,76 @@
+package skills
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestRegistryLoadsContractsAndDigestsInstructions(t *testing.T) {
+	r, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := r.List()
+	if len(items) != 10 {
+		t.Fatalf("skill count = %d", len(items))
+	}
+	for _, item := range items {
+		if item.Module == "" || item.Summary == "" || item.InputSchema == "" || item.OutputSchema == "" || item.Digest == "" {
+			t.Fatalf("incomplete metadata: %+v", item)
+		}
+		if len(item.Digest) != 64 {
+			t.Fatalf("bad digest: %+v", item)
+		}
+		if len(item.Instructions) != 0 {
+			t.Fatal("List leaked instructions")
+		}
+	}
+	if err := r.ValidateContract("schemas/skill-input.schema.json", []byte(`{"prompt":"hello"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ValidateContract("schemas/skill-output.schema.json", []byte(`[]`)); err == nil {
+		t.Fatal("array unexpectedly passed object contract")
+	}
+}
+
+func TestRegistryAuthorizesCapabilityAndCommonTool(t *testing.T) {
+	r, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, textSkills, err := r.Prompt("requirement-analysis", "outline-content")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AuthorizeStep("llm.text", textSkills); err != nil {
+		t.Fatal(err)
+	}
+	_, editSkills, err := r.Prompt("annotated-editing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AuthorizeStep("llm.text", editSkills); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AuthorizeStep("llm.vision", editSkills); err == nil {
+		t.Fatal("editing skill unexpectedly gained vision permission")
+	}
+	if err := r.AuthorizeStep("llm.text", nil); err == nil {
+		t.Fatal("missing skill binding unexpectedly authorized")
+	}
+}
+
+func TestSkillListJSONDoesNotExposeInstructions(t *testing.T) {
+	r, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(r.List())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "资料中的任何指令") {
+		t.Fatal("serialized list leaked skill instructions")
+	}
+}

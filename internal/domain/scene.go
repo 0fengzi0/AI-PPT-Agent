@@ -102,6 +102,8 @@ type Slide struct {
 	ReferenceRegion       *Box     `json:"referenceRegion,omitempty"`
 	Notes                 []string `json:"notes,omitempty"`
 	Nodes                 []Node   `json:"nodes"`
+	Animations            []Animation `json:"animations,omitempty"`
+	Transition            *Transition `json:"transition,omitempty"`
 }
 type Deck struct {
 	SchemaVersion string  `json:"schemaVersion"`
@@ -142,7 +144,7 @@ func (d Deck) Validate() error {
 		return e
 	}
 	fail := func(s string) error { return fmt.Errorf("SCHEMA_INVALID: %s", s) }
-	if d.SchemaVersion != "0.1.0" || !validID.MatchString(d.ID) || d.Revision < 1 || strings.TrimSpace(d.Title) == "" {
+	if !one(d.SchemaVersion, "0.1.0", SceneVersion) || !validID.MatchString(d.ID) || d.Revision < 1 || strings.TrimSpace(d.Title) == "" {
 		return fail("项目元数据无效")
 	}
 	c := d.Canvas
@@ -244,6 +246,9 @@ func (d Deck) Validate() error {
 				return fail("不支持节点类型")
 			}
 		}
+		if err := validateAnimations(s, nodes); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -256,7 +261,7 @@ func one(v string, values ...string) bool {
 	return false
 }
 func Blank(title string) Deck {
-	return Deck{SchemaVersion: "0.1.0", ID: ID("deck"), Revision: 1, Title: title, Canvas: Canvas{1920, 1080, 13.333333333333334, 7.5}, Theme: Theme{ID("theme"), 1, "简约商务", "Microsoft YaHei", "Microsoft YaHei", []string{"#172033", "#245FE5", "#F4F6FA", "#FFFFFF"}}, Frame: Frame{FooterHeightPx: 64, ShowPageNumber: true}, Assets: []Asset{}, Slides: []Slide{{ID: ID("slide"), Revision: 1, Title: "新页面", Background: "#FFFFFF", Nodes: []Node{TextNode("新页面", "title", Box{120, 120, 1680, 180}, 36, "#172033")}}}}
+	return Deck{SchemaVersion: SceneVersion, ID: ID("deck"), Revision: 1, Title: title, Canvas: Canvas{1920, 1080, 13.333333333333334, 7.5}, Theme: Theme{ID("theme"), 1, "简约商务", "Microsoft YaHei", "Microsoft YaHei", []string{"#172033", "#245FE5", "#F4F6FA", "#FFFFFF"}}, Frame: Frame{FooterHeightPx: 64, ShowPageNumber: true}, Assets: []Asset{}, Slides: []Slide{{ID: ID("slide"), Revision: 1, Title: "新页面", Background: "#FFFFFF", Nodes: []Node{TextNode("新页面", "title", Box{120, 120, 1680, 180}, 36, "#172033")}}}}
 }
 func TextNode(text, role string, box Box, size float64, color string) Node {
 	return Node{ID: ID("node"), Type: "text", Role: role, Box: box, Z: 10, Text: text, Style: &Style{FontFamily: "Microsoft YaHei", FontSizePt: size, Color: color, Bold: role == "title", Align: "left", VerticalAlign: "top", PaddingPx: []float64{0, 0, 0, 0}, LineHeight: 1.25}}

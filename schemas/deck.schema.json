@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "AI PPT Agent Deck Scene v0.1",
+  "title": "AI PPT Agent Deck Scene v0.2",
   "description": "Design-stage exchange contract. Geometry, IDs, assets and data consistency also require semantic validation.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "revision", "title", "canvas", "theme", "frame", "assets", "slides"],
   "properties": {
-    "schemaVersion": {"const": "0.1.0"},
+    "schemaVersion": {"enum": ["0.1.0", "0.2.0"]},
     "id": {"$ref": "#/$defs/id"},
     "revision": {"type": "integer", "minimum": 1},
     "title": {"type": "string", "minLength": 1},
@@ -16,6 +16,7 @@
     "assets": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
     "slides": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/slide"}}
   },
+  "allOf": [{"if": {"properties": {"schemaVersion": {"const": "0.1.0"}}}, "then": {"properties": {"slides": {"items": {"not": {"anyOf": [{"required": ["animations"]}, {"required": ["transition"]}]}}}}}}],
   "$defs": {
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"},
     "color": {"type": "string", "pattern": "^#[A-Fa-f0-9]{6}$"},
@@ -92,8 +93,28 @@
         "referenceImageAssetId": {"$ref": "#/$defs/id"},
         "referenceRegion": {"$ref": "#/$defs/box"},
         "notes": {"type": "array", "items": {"type": "string"}},
+        "animations": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/animation"}},
+        "transition": {"$ref": "#/$defs/transition"},
         "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}}
       }
+    },
+    "animation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "nodeId", "effect", "trigger", "durationMs", "delayMs"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "nodeId": {"$ref": "#/$defs/id"},
+        "effect": {"enum": ["fade-in", "wipe-in", "spin", "fade-out", "wipe-out"]},
+        "direction": {"enum": ["left", "right", "up", "down"]},
+        "trigger": {"enum": ["on-click", "with-previous", "after-previous"]},
+        "durationMs": {"type": "integer", "minimum": 100, "maximum": 10000},
+        "delayMs": {"type": "integer", "minimum": 0, "maximum": 30000}
+      },
+      "allOf": [{"if": {"properties": {"effect": {"enum": ["wipe-in", "wipe-out"]}}}, "then": {"required": ["direction"]}, "else": {"not": {"required": ["direction"]}}}]
+    },
+    "transition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["effect", "durationMs"],
+      "properties": {"effect": {"const": "fade"}, "durationMs": {"type": "integer", "minimum": 100, "maximum": 3000}}
     },
     "node": {
       "type": "object",

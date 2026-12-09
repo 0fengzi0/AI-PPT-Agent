@@ -23,6 +23,7 @@ type Limits struct {
 type Step struct {
 	ID         string          `json:"id"`
 	Kind       string          `json:"kind"`
+	Tool       string          `json:"tool,omitempty"`
 	Status     string          `json:"status"`
 	InputHash  string          `json:"inputHash"`
 	Skills     any             `json:"skills"`
@@ -53,13 +54,14 @@ type Task struct {
 }
 type Handler func(context.Context, *Execution) (any, error)
 type Runner struct {
-	mu       sync.Mutex
-	db       *sql.DB
-	handlers map[string]Handler
-	active   map[string]context.CancelFunc
-	wg       sync.WaitGroup
-	closed   bool
-	slots    chan struct{}
+	mu        sync.Mutex
+	db        *sql.DB
+	handlers  map[string]Handler
+	active    map[string]context.CancelFunc
+	wg        sync.WaitGroup
+	closed    bool
+	slots     chan struct{}
+	authorize func(string, string, any) error
 }
 type Execution struct {
 	runner            *Runner
@@ -92,7 +94,8 @@ func New(db *sql.DB) (*Runner, error) {
 	}
 	return r, nil
 }
-func (r *Runner) Register(kind string, h Handler) { r.handlers[kind] = h }
+func (r *Runner) Register(kind string, h Handler)                         { r.handlers[kind] = h }
+func (r *Runner) SetAuthorizer(authorize func(string, string, any) error) { r.authorize = authorize }
 func (r *Runner) save(t Task, event string) error {
 	t.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	b, e := json.Marshal(t)
@@ -304,6 +307,10 @@ func (r *Runner) Close() {
 	r.wg.Wait()
 }
 func (x *Execution) Step(ctx context.Context, id, kind, hash string, skills any, image bool, fn func(context.Context) (any, error)) (json.RawMessage, error) {
+	return x.StepWithTool(ctx, id, kind, "", hash, skills, image, fn)
+}
+
+func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash string, skills any, image bool, fn func(context.Context) (any, error)) (json.RawMessage, error) {
 	if e := ctx.Err(); e != nil {
 		return nil, e
 	}
@@ -327,6 +334,11 @@ func (x *Execution) Step(ctx context.Context, id, kind, hash string, skills any,
 			break
 		}
 	}
+	if x.runner.authorize != nil {
+		if e := x.runner.authorize(kind, tool, skills); e != nil {
+			return nil, e
+		}
+	}
 	price := x.Task.Limits.TextUSD
 	if image {
 		price = x.Task.Limits.ImageUSD
@@ -339,7 +351,7 @@ func (x *Execution) Step(ctx context.Context, id, kind, hash string, skills any,
 		x.Task.Images++
 	}
 	x.Task.EstimatedUSD += price
-	s := Step{ID: id, Kind: kind, Status: "running", InputHash: hash, Skills: skills, Attempt: attempt, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), LeaseUntil: time.Now().Add(35 * time.Minute).UTC().Format(time.RFC3339Nano)}
+	s := Step{ID: id, Kind: kind, Tool: tool, Status: "running", InputHash: hash, Skills: skills, Attempt: attempt, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), LeaseUntil: time.Now().Add(35 * time.Minute).UTC().Format(time.RFC3339Nano)}
 	if index < 0 {
 		x.Task.Steps = append(x.Task.Steps, s)
 		index = len(x.Task.Steps) - 1

@@ -387,6 +387,7 @@ func (s *Store) Replace(id string, base int, next domain.Deck, origin, summary s
 		return current, errors.New("项目标识不匹配")
 	}
 	next.Revision = base + 1
+	next.SchemaVersion = domain.SceneVersion
 	if e = commit(p, base, next, origin, summary, append(append([]int{}, p.history...), base), nil); e != nil {
 		return current, e
 	}

@@ -89,6 +89,7 @@ func (s *Service) initializeWorkflows() error {
 	if e != nil {
 		return e
 	}
+	s.Runs.SetAuthorizer(s.Skills.AuthorizeStep)
 	s.Runs.Register("outline", s.outline)
 	s.Runs.Register("generate", s.generate)
 	s.Runs.Register("reference", s.generateReference)

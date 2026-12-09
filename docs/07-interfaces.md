@@ -28,6 +28,8 @@
 | Export.BeginUpload / WriteChunk / Finish | exportId、序号、数据、摘要 | 已接收状态 / 落盘结果 |
 | Event.ReadSince | projectId、afterSequence | 有序持久事件 |
 
+2026-12-09 技能列表补充：`Skill.List` 为每项返回 `description`（中文用途简介）和 `builtin`（是否随应用内置），来源标记由加载器确定。现有版本、工具和摘要字段继续用于运行追踪；技能卡片仅展示名称、简介与内置标记。此变更不修改 Deck Scene 契约，也不增加用户插件安装接口。
+
 ## 2. 编辑命令与模型补丁
 
 ### 2026-12-09 已实现：项目文件夹设置

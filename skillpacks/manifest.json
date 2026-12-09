@@ -2,6 +2,7 @@
   {
     "id": "requirement-analysis",
     "name": "需求解析",
+    "description": "梳理主题、受众、页数和资料，明确演示文稿的创作要求。",
     "version": "0.1.0",
     "input": "request",
     "output": "requirements",
@@ -10,11 +11,22 @@
     ],
     "tools": [
       "GenerateText"
+    ],
+    "module": "requirement-analysis",
+    "summary": "需求解析 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.text"
+    ],
+    "allowedTools": [
+      "GenerateText"
     ]
   },
   {
     "id": "outline-content",
     "name": "大纲与内容",
+    "description": "规划页面顺序，整理每页标题、正文和讲者备注。",
     "version": "0.1.0",
     "input": "requirements",
     "output": "outline",
@@ -23,11 +35,22 @@
     ],
     "tools": [
       "GenerateText"
+    ],
+    "module": "outline-content",
+    "summary": "大纲与内容 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.text"
+    ],
+    "allowedTools": [
+      "GenerateText"
     ]
   },
   {
     "id": "visual-design",
     "name": "视觉设计",
+    "description": "统一配色、字体和页面风格，生成逐页设计参考图。",
     "version": "0.1.0",
     "input": "outline",
     "output": "image",
@@ -36,11 +59,22 @@
     ],
     "tools": [
       "GenerateImage"
+    ],
+    "module": "visual-design",
+    "summary": "视觉设计 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "image.generate"
+    ],
+    "allowedTools": [
+      "GenerateImage"
     ]
   },
   {
     "id": "scene-reconstruction",
     "name": "页面重建",
+    "description": "结合参考图与准确文案，重建可编辑的页面内容和布局。",
     "version": "0.1.4",
     "input": "image+content",
     "output": "scene",
@@ -49,11 +83,22 @@
     ],
     "tools": [
       "AnalyzeImage"
+    ],
+    "module": "scene-reconstruction",
+    "summary": "页面重建 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.vision"
+    ],
+    "allowedTools": [
+      "AnalyzeImage"
     ]
   },
   {
     "id": "layout-assistance",
     "name": "制作辅助",
+    "description": "分析对象的对齐、间距和拥挤问题，提供排版调整建议。",
     "version": "0.1.0",
     "input": "scene+scope",
     "output": "commands",
@@ -62,11 +107,22 @@
     ],
     "tools": [
       "ProposeCommands"
+    ],
+    "module": "layout-assistance",
+    "summary": "制作辅助 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.text"
+    ],
+    "allowedTools": [
+      "ProposeCommands"
     ]
   },
   {
     "id": "annotated-editing",
     "name": "对话与标注编辑",
+    "description": "根据文字要求和页面标注，修改指定页面或选中对象。",
     "version": "0.1.0",
     "input": "scene+scope+annotations",
     "output": "commands",
@@ -75,11 +131,22 @@
     ],
     "tools": [
       "ProposeCommands"
+    ],
+    "module": "annotated-editing",
+    "summary": "对话与标注编辑 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.text"
+    ],
+    "allowedTools": [
+      "ProposeCommands"
     ]
   },
   {
     "id": "template-analysis",
     "name": "模板分析",
+    "description": "从上传资料中提取配色、字体、版式和可替换的内容位置。",
     "version": "0.1.1",
     "input": "source-pages",
     "output": "template",
@@ -88,11 +155,22 @@
     ],
     "tools": [
       "AnalyzeImage"
+    ],
+    "module": "template-analysis",
+    "summary": "模板分析 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.vision"
+    ],
+    "allowedTools": [
+      "AnalyzeImage"
     ]
   },
   {
     "id": "template-application",
     "name": "模板应用",
+    "description": "将新文案和数据填入模板，复用版式并替换原有内容。",
     "version": "0.1.0",
     "input": "template+content",
     "output": "scene",
@@ -101,11 +179,22 @@
     ],
     "tools": [
       "GenerateText"
+    ],
+    "module": "template-application",
+    "summary": "模板应用 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.text"
+    ],
+    "allowedTools": [
+      "GenerateText"
     ]
   },
   {
     "id": "presentation-review",
     "name": "质量检查",
+    "description": "检查内容准确性、文字可读性、页面越界和全篇风格一致性。",
     "version": "0.1.0",
     "input": "scene+render",
     "output": "review",
@@ -114,16 +203,36 @@
     ],
     "tools": [
       "AnalyzeImage"
+    ],
+    "module": "presentation-review",
+    "summary": "质量检查 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.vision"
+    ],
+    "allowedTools": [
+      "AnalyzeImage"
     ]
   },
   {
     "id": "export-delivery",
     "name": "导出与交付",
+    "description": "将确认后的页面导出为可编辑 PPTX，并保存到本地。",
     "version": "0.1.0",
     "input": "snapshot",
     "output": "delivery",
     "capabilities": [],
     "tools": [
+      "CompilePPTX",
+      "AtomicSave"
+    ],
+    "module": "export-delivery",
+    "summary": "导出与交付 运行时技能",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [],
+    "allowedTools": [
       "CompilePPTX",
       "AtomicSave"
     ]

@@ -75,7 +75,7 @@ def main() -> int:
 
     check_declared_fields(deck, schema, "deck")
     defs = schema["$defs"]
-    require(deck["schemaVersion"] == schema["properties"]["schemaVersion"]["const"], "Schema/example version mismatch")
+    require(deck["schemaVersion"] in schema["properties"]["schemaVersion"]["enum"], "Schema/example version mismatch")
     for field in ("canvas", "theme", "frame"):
         check_declared_fields(deck[field], defs[field], field)
     canvas = deck["canvas"]
