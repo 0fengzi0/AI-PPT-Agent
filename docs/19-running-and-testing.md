@@ -69,6 +69,8 @@ python scripts/check_project_docs.py
 
 `scripts/test-editor.cjs` 对隔离 devserver 执行真实界面和 Go 持久化用例，覆盖拖动、吸附、撤销、中文文本、标注、两档尺寸和导出。需要开发用 Playwright 依赖与可启动的 Chromium；可设置 `NODE_PATH` 和 `REVIEW_BROWSER_PATH` 指向本机已有工具，不属于生产运行依赖。证据保存在 `.local/acceptance/editor-ui/`。
 
+2026-12-09 项目文件夹专项：`go test ./...`、前端类型检查/构建、3 项前端测试和文档检查通过。隔离 devserver 实际操作验证首页不再有测试入口、设置保存中文路径、新建项目按默认目录落盘，以及服务重启后设置与项目仍可读取。存储测试另覆盖独立项目目录、单次覆盖不改变默认、旧项目保持可打开、无效路径/已有文件不覆盖旧设置。已查看 1440×900 的首页/设置页和 1024×720 的设置页实图，小窗口无横向溢出且保存按钮可见；实图保存在 `.local/acceptance/project-folder/`。桌面原生目录选择器、高 DPI/物理输入法、其他平台和本次无关的 PPTX/Office 编辑未在该专项中复验。临时测试目录 `.local/project-folder-check/` 的清理被执行策略阻止，已停止对应服务并保留数据。
+
 `scripts/render-review.cjs` 输入 Scene JSON、项目素材目录和证据输出目录，生成逐页 HTML/PNG、联系图及裁切候选；截图生成成功不等于视觉验收。
 
 `scripts/test-office.ps1` 在独立 PowerPoint 实例打开文件、逐页渲染、统计对象、实际改字、另存并重开。已有用户 PowerPoint 进程时拒绝运行；不会关闭用户的现有文件。脚本结果中的原生视觉仍为未检查，须实际查看实图后另行记录。
