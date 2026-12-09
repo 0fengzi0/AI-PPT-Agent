@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-08",
+  "useCase": "ui-mockup",
+  "execution": {
+    "mode": "gpt-image connector tool",
+    "tool": "mcp__gpt_image__generate_image",
+    "reportedModel": "gpt-image-2",
+    "cliFallbackUsed": false
+  },
+  "requested": {
+    "size": "1536x1024",
+    "quality": "high",
+    "output_format": "png",
+    "n": 1
+  },
+  "assets": [
+    {
+      "page": "UI05",
+      "file": "ui05-editor-gpt-image-v1.png",
+      "actualWidth": 1448,
+      "actualHeight": 1086,
+      "prompt": "Use case: ui-mockup. Asset type: high-fidelity desktop app interface design, AI PPT Agent, Chinese language. Produce one crisp, polished, realistic flat desktop application screenshot, front-on and edge-to-edge. Landscape 1536x1024 image. It is an actual productivity workspace, not a marketing landing page, not a slide deck, no laptop frame, no perspective, no floating mockup. Design system: restrained light theme, page background #F4F6FA, white panels, fine #DDE3EC borders, dark #172033 text, secondary #536176, cobalt #245FE5 primary action, 8 px corners, compact but readable Chinese sans-serif typography, 8px spacing rhythm, very subtle shadows, simple consistent line icons, no gradients. Keep all labels coherent and spelled correctly, prioritize a smaller set of readable Chinese labels over tiny illegible text. Professional desktop creative tool with excellent spacing and visual hierarchy. Show small unobtrusive label 设计示意 in the upper-right corner. No brand logos of other apps, no decorative photographs, no watermarks. PPT colors are within slide artwork; app shell stays neutral. Screen: UI05, presentation editor, most important deliverable. Layout: thin 56px far-left navigation rail with project/template/task/settings icons; full-width 52px top project bar. Top bar exact labels 产品战略汇报, 已保存, 大纲, 生成, 编辑, 演示, 导出 PPTX. Below is compact 44px editing toolbar: 文字, 形状, 图片, 表格, 图表, undo/redo, 标注. Three-pane workspace below: left 210px panel with 页面 / 大纲 / 对象 tabs, five numbered slide thumbnails with slide 02 selected using subtle blue border; center large neutral grey canvas workspace featuring a white 16:9 editable slide; right 320px panel with 属性 / AI 助手 tabs and AI 助手 selected. The main slide has readable title 三个方向，让创作更进一步 with a blue selection rectangle and small resize handles. Subtitle 从内容到设计，再到可编辑交付. Below are three beautiful simple columns marked 01 内容有结构, 02 设计有依据, 03 交付可修改, navy typography and cobalt accents with ample whitespace. A thin amber annotation ellipse circles the title, with a small annotation comment 标题改短，保留布局. On right AI panel show scope pills 当前页 02, 选中 1 个对象, 1 条标注; user bubble 把标题改短一点，保留其他内容; assistant suggestion 建议改为：让创作更清晰、更高效; primary small button 比较修改; small note 基于修订 12，应用前检查版本; multiline composer placeholder 描述你想修改的内容 and send button. Bottom narrow status bar 第 2 / 10 页, 适合窗口, 吸附开启, 2 页生成中. Display stable clean UI, no popup blocking the slide, no actual slide photograph, no fake photorealism, no large hero marketing text."
+    },
+    {
+      "page": "UI01",
+      "file": "ui01-projects-gpt-image-v1.png",
+      "actualWidth": 1448,
+      "actualHeight": 1086,
+      "prompt": "Use case: ui-mockup. Asset type: high-fidelity desktop app interface design, AI PPT Agent, Chinese language. Produce one crisp, polished, realistic flat desktop application screenshot, front-on and edge-to-edge. Landscape 1536x1024 image. It is an actual productivity workspace, not a marketing landing page, not a slide deck, no laptop frame, no perspective, no floating mockup. Design system: restrained light theme, page background #F4F6FA, white panels, fine #DDE3EC borders, dark #172033 text, secondary #536176, cobalt #245FE5 primary action, 8 px corners, compact but readable Chinese sans-serif typography, 8px spacing rhythm, very subtle shadows, simple consistent line icons, no gradients. Keep all labels coherent and spelled correctly, prioritize a smaller set of readable Chinese labels over tiny illegible text. Professional desktop creative tool with excellent spacing and visual hierarchy. Show small unobtrusive label 设计示意 in the upper-right corner. No brand logos of other apps, no decorative photographs, no watermarks. PPT colors are within slide artwork; app shell stays neutral. Screen: UI01, project home in the exact same application design language. Left white navigation sidebar 176px with simple cobalt A monogram and AI PPT Agent wordmark; navigation items 项目 (active), 模板库, 任务中心, 设置, at bottom 本地工作空间. Thin top bar 项目 / 最近项目. Main content header 开始一次新的表达, secondary 从主题出发，或继续打磨你的演示文稿. At top right outline button 打开本地项目 and blue + 新建项目. A modest pale-blue continue-project card, not oversized: label 继续创作, title 产品战略汇报, text 10 页 · 上次停在第 2 页, buttons 继续编辑 and 查看生成进度. On right of that card a small navy 16:9 presentation cover thumbnail reading 产品战略汇报 with understated abstract outlined circles. Then section 最近项目 with search input 搜索项目名称 and sorting 最近编辑. Three well-proportioned project cards in one row, with distinct polished 16:9 thumbnails: 产品战略汇报 (navy title cover), 季度工作总结 (white three-column content), 研究分享 (simple blue chart, small note 示例数据). Each card shows title, page count, recent edit time and 本地项目. Lower section quick actions 从主题创作, 使用模板, 从资料提取模板, with line icons and short descriptions. A small unobtrusive task strip 2 页生成中 · 查看任务. Plenty of clean space, professional functional workspace, realistic dense desktop proportions. No cloud account, no collaborative avatars, no pricing or onboarding marketing."
+    }
+  ],
+  "note": "Generated concept images. Sizes and typography differ from the request; follow UI/UX documents for implementation."
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/schemas/asset-recovery/0.1.0",
+  "title": "Local asset recovery request 0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["projectId", "baseRevision", "assetId", "sha256", "sheetSizePx", "regions"],
+  "properties": {
+    "projectId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"},
+    "baseRevision": {"type": "integer", "minimum": 1},
+    "assetId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "sheetSizePx": {
+      "type": "array", "minItems": 2, "maxItems": 2,
+      "items": {"type": "integer", "minimum": 1, "maximum": 16384}
+    },
+    "regions": {
+      "type": "array", "minItems": 1, "maxItems": 16,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["key", "boxPx"],
+        "properties": {
+          "key": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+          "boxPx": {
+            "type": "array", "minItems": 4, "maxItems": 4,
+            "prefixItems": [
+              {"type": "integer", "minimum": 0, "maximum": 16384},
+              {"type": "integer", "minimum": 0, "maximum": 16384},
+              {"type": "integer", "minimum": 1, "maximum": 16384},
+              {"type": "integer", "minimum": 1, "maximum": 16384}
+            ],
+            "items": false
+          }
+        }
+      }
+    }
+  }
+}

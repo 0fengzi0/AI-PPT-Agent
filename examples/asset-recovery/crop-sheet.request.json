@@ -1,0 +1,11 @@
+{
+  "projectId": "deck-example",
+  "baseRevision": 3,
+  "assetId": "asset-example-sheet",
+  "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "sheetSizePx": [800, 400],
+  "regions": [
+    {"key": "gold-brush", "boxPx": [20, 40, 300, 200]},
+    {"key": "red-brush", "boxPx": [400, 200, 180, 140]}
+  ]
+}

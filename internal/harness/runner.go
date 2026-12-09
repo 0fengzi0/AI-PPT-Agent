@@ -1,0 +1,394 @@
+package harness
+
+import (
+	"ai-ppt-agent/internal/domain"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Limits struct {
+	RequestsUnlimited bool    `json:"requestsUnlimited,omitempty"`
+	ImagesUnlimited   bool    `json:"imagesUnlimited,omitempty"`
+	Requests          int     `json:"maxRequests"`
+	Images            int     `json:"maxImages"`
+	EstimateUSD       float64 `json:"maxEstimateUSD"`
+	TextUSD           float64 `json:"estimatedTextUSD"`
+	ImageUSD          float64 `json:"estimatedImageUSD"`
+}
+type Step struct {
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	Status     string          `json:"status"`
+	InputHash  string          `json:"inputHash"`
+	Skills     any             `json:"skills"`
+	Attempt    int             `json:"attempt"`
+	StartedAt  string          `json:"startedAt"`
+	FinishedAt string          `json:"finishedAt,omitempty"`
+	LeaseUntil string          `json:"leaseUntil"`
+	Output     json.RawMessage `json:"output,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	CacheHit   bool            `json:"cacheHit"`
+}
+type Task struct {
+	ID           string          `json:"id"`
+	ProjectID    string          `json:"projectId"`
+	Kind         string          `json:"kind"`
+	Status       string          `json:"status"`
+	Input        json.RawMessage `json:"input"`
+	Output       json.RawMessage `json:"output,omitempty"`
+	Steps        []Step          `json:"steps"`
+	Limits       Limits          `json:"limits"`
+	Requests     int             `json:"requests"`
+	Images       int             `json:"images"`
+	EstimatedUSD float64         `json:"estimatedUSD"`
+	CostBasis    string          `json:"costBasis"`
+	Error        string          `json:"error,omitempty"`
+	CreatedAt    string          `json:"createdAt"`
+	UpdatedAt    string          `json:"updatedAt"`
+}
+type Handler func(context.Context, *Execution) (any, error)
+type Runner struct {
+	mu       sync.Mutex
+	db       *sql.DB
+	handlers map[string]Handler
+	active   map[string]context.CancelFunc
+	wg       sync.WaitGroup
+	closed   bool
+	slots    chan struct{}
+}
+type Execution struct {
+	runner            *Runner
+	Task              Task
+	AllowUnknownRetry bool
+}
+
+func New(db *sql.DB) (*Runner, error) {
+	r := &Runner{db: db, handlers: map[string]Handler{}, active: map[string]context.CancelFunc{}, slots: make(chan struct{}, 2)}
+	if _, e := db.Exec(`CREATE TABLE IF NOT EXISTS harness_tasks(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload BLOB NOT NULL,updated_at TEXT NOT NULL);CREATE TABLE IF NOT EXISTS harness_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT,task_id TEXT NOT NULL,type TEXT NOT NULL,payload BLOB NOT NULL,created_at TEXT NOT NULL);`); e != nil {
+		return nil, e
+	}
+	tasks, e := r.List("")
+	if e != nil {
+		return nil, e
+	}
+	for _, t := range tasks {
+		if t.Status == "running" || t.Status == "queued" {
+			t.Status = "interrupted"
+			t.Error = "应用曾退出。进行中的远端请求结果未知，请确认后恢复。"
+			for i := range t.Steps {
+				if t.Steps[i].Status == "running" {
+					t.Steps[i].Status = "outcome_unknown"
+				}
+			}
+			if e = r.save(t, "run.interrupted"); e != nil {
+				return nil, e
+			}
+		}
+	}
+	return r, nil
+}
+func (r *Runner) Register(kind string, h Handler) { r.handlers[kind] = h }
+func (r *Runner) save(t Task, event string) error {
+	t.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	b, e := json.Marshal(t)
+	if e != nil {
+		return e
+	}
+	tx, e := r.db.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	if _, e = tx.Exec("INSERT INTO harness_tasks VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at", t.ID, t.ProjectID, b, t.UpdatedAt); e != nil {
+		return e
+	}
+	if _, e = tx.Exec("INSERT INTO harness_events(task_id,type,payload,created_at) VALUES(?,?,?,?)", t.ID, event, b, t.UpdatedAt); e != nil {
+		return e
+	}
+	return tx.Commit()
+}
+func (r *Runner) Get(id string) (Task, error) {
+	var b []byte
+	var t Task
+	e := r.db.QueryRow("SELECT payload FROM harness_tasks WHERE id=?", id).Scan(&b)
+	if e != nil {
+		return t, fmt.Errorf("RUN_NOT_FOUND")
+	}
+	e = json.Unmarshal(b, &t)
+	return t, e
+}
+func (r *Runner) List(project string) ([]Task, error) {
+	query := "SELECT payload FROM harness_tasks"
+	args := []any{}
+	if project != "" {
+		query += " WHERE project_id=?"
+		args = append(args, project)
+	}
+	query += " ORDER BY updated_at DESC LIMIT 100"
+	rows, e := r.db.Query(query, args...)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	out := []Task{}
+	for rows.Next() {
+		var b []byte
+		var t Task
+		if e = rows.Scan(&b); e != nil {
+			return nil, e
+		}
+		if e = json.Unmarshal(b, &t); e != nil {
+			return nil, e
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+func (limits Limits) validate() error {
+	if (!limits.RequestsUnlimited && (limits.Requests < 1 || limits.Requests > 500)) || limits.Requests < 0 || limits.Images < 0 || (!limits.ImagesUnlimited && limits.Images > 200) || limits.EstimateUSD < 0 || limits.TextUSD < 0 || limits.ImageUSD < 0 {
+		return fmt.Errorf("BUDGET_INVALID")
+	}
+	if limits.EstimateUSD > 0 && (limits.TextUSD <= 0 || limits.ImageUSD <= 0) {
+		return fmt.Errorf("BUDGET_PRICE_REQUIRED: 金额限额需要填写自有服务的调用估价")
+	}
+	return nil
+}
+
+// UpdateLimits changes only a stopped task. Counts, checkpoints and the audit
+// trail remain intact, including requests whose remote outcome is unknown.
+func (r *Runner) UpdateLimits(id string, limits Limits) (Task, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return Task{}, fmt.Errorf("RUNNER_CLOSED")
+	}
+	if r.active[id] != nil {
+		return Task{}, fmt.Errorf("RUN_ACTIVE")
+	}
+	if err := limits.validate(); err != nil {
+		return Task{}, err
+	}
+	t, err := r.Get(id)
+	if err != nil {
+		return t, err
+	}
+	if t.Status == "succeeded" {
+		return t, fmt.Errorf("RUN_ALREADY_COMPLETE")
+	}
+	if (!limits.RequestsUnlimited && limits.Requests < t.Requests) || (!limits.ImagesUnlimited && limits.Images < t.Images) || (limits.EstimateUSD > 0 && limits.EstimateUSD < t.EstimatedUSD) {
+		return t, fmt.Errorf("BUDGET_BELOW_USAGE: 新上限不能低于已使用量")
+	}
+	t.Limits = limits
+	if limits.TextUSD > 0 || limits.ImageUSD > 0 {
+		t.CostBasis = "user-estimate-not-invoice"
+	} else {
+		t.CostBasis = "unknown"
+	}
+	return t, r.save(t, "run.limits_updated")
+}
+
+func (r *Runner) Start(project, kind string, input any, limits Limits) (Task, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return Task{}, fmt.Errorf("RUNNER_CLOSED")
+	}
+	if r.handlers[kind] == nil {
+		return Task{}, fmt.Errorf("WORKFLOW_NOT_FOUND")
+	}
+	if err := limits.validate(); err != nil {
+		return Task{}, err
+	}
+	b, e := json.Marshal(input)
+	if e != nil {
+		return Task{}, e
+	}
+	t := Task{ID: domain.ID("run"), ProjectID: project, Kind: kind, Status: "queued", Input: b, Limits: limits, Steps: []Step{}, CostBasis: "unknown", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	if limits.TextUSD > 0 || limits.ImageUSD > 0 {
+		t.CostBasis = "user-estimate-not-invoice"
+	}
+	if e = r.save(t, "run.queued"); e != nil {
+		return Task{}, e
+	}
+	r.launch(t, false)
+	return t, nil
+}
+func (r *Runner) launch(t Task, allowUnknown bool) {
+	ctx, cancel := context.WithCancel(context.Background())
+	r.active[t.ID] = cancel
+	r.wg.Add(1)
+	go func() {
+		defer r.wg.Done()
+		defer func() { r.mu.Lock(); delete(r.active, t.ID); r.mu.Unlock(); cancel() }()
+		select {
+		case r.slots <- struct{}{}:
+			defer func() { <-r.slots }()
+		case <-ctx.Done():
+			t.Status = "cancelled"
+			_ = r.save(t, "run.cancelled")
+			return
+		}
+		t.Status = "running"
+		if e := r.save(t, "run.started"); e != nil {
+			return
+		}
+		x := &Execution{runner: r, Task: t, AllowUnknownRetry: allowUnknown}
+		out, e := r.handlers[t.Kind](ctx, x)
+		if e != nil {
+			x.Task.Error = e.Error()
+			x.Task.Status = "failed"
+			if ctx.Err() != nil {
+				x.Task.Status = "cancelled"
+			}
+		} else {
+			x.Task.Status = "succeeded"
+			x.Task.Output, _ = json.Marshal(out)
+		}
+		_ = r.save(x.Task, "run."+x.Task.Status)
+	}()
+}
+func (r *Runner) Resume(id string, confirmUnknown bool) (Task, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return Task{}, fmt.Errorf("RUNNER_CLOSED")
+	}
+	if r.active[id] != nil {
+		return Task{}, fmt.Errorf("RUN_ACTIVE")
+	}
+	t, e := r.Get(id)
+	if e != nil {
+		return t, e
+	}
+	if t.Status == "succeeded" {
+		return t, fmt.Errorf("RUN_ALREADY_COMPLETE")
+	}
+	for _, step := range t.Steps {
+		if step.Status == "outcome_unknown" && !confirmUnknown {
+			return t, fmt.Errorf("OUTCOME_UNKNOWN: 需明确确认可能重复计费后再恢复")
+		}
+	}
+	if r.handlers[t.Kind] == nil {
+		return t, fmt.Errorf("WORKFLOW_NOT_FOUND")
+	}
+	t.Status = "queued"
+	t.Error = ""
+	if e = r.save(t, "run.resumed"); e != nil {
+		return t, e
+	}
+	r.launch(t, confirmUnknown)
+	return t, nil
+}
+func (r *Runner) Cancel(id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cancel := r.active[id]
+	if cancel == nil {
+		return fmt.Errorf("RUN_NOT_ACTIVE")
+	}
+	cancel()
+	return nil
+}
+func (r *Runner) Close() {
+	r.mu.Lock()
+	r.closed = true
+	for _, cancel := range r.active {
+		cancel()
+	}
+	r.mu.Unlock()
+	r.wg.Wait()
+}
+func (x *Execution) Step(ctx context.Context, id, kind, hash string, skills any, image bool, fn func(context.Context) (any, error)) (json.RawMessage, error) {
+	if e := ctx.Err(); e != nil {
+		return nil, e
+	}
+	index := -1
+	attempt := 1
+	for i, s := range x.Task.Steps {
+		if s.ID == id {
+			index = i
+			if s.InputHash != hash {
+				return nil, fmt.Errorf("CHECKPOINT_INPUT_CHANGED: 输入或技能发生变化，需要重新创建任务")
+			}
+			if s.Status == "succeeded" {
+				x.Task.Steps[i].CacheHit = true
+				_ = x.runner.save(x.Task, "step.cache_hit")
+				return s.Output, nil
+			}
+			if s.Status == "outcome_unknown" && !x.AllowUnknownRetry {
+				return nil, fmt.Errorf("OUTCOME_UNKNOWN")
+			}
+			attempt = s.Attempt + 1
+			break
+		}
+	}
+	price := x.Task.Limits.TextUSD
+	if image {
+		price = x.Task.Limits.ImageUSD
+	}
+	if (!x.Task.Limits.RequestsUnlimited && x.Task.Requests+1 > x.Task.Limits.Requests) || (image && !x.Task.Limits.ImagesUnlimited && x.Task.Images+1 > x.Task.Limits.Images) || (x.Task.Limits.EstimateUSD > 0 && x.Task.EstimatedUSD+price > x.Task.Limits.EstimateUSD+1e-9) {
+		return nil, fmt.Errorf("BUDGET_EXCEEDED: 已达到请求数、图片数或估算金额上限")
+	}
+	x.Task.Requests++
+	if image {
+		x.Task.Images++
+	}
+	x.Task.EstimatedUSD += price
+	s := Step{ID: id, Kind: kind, Status: "running", InputHash: hash, Skills: skills, Attempt: attempt, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), LeaseUntil: time.Now().Add(35 * time.Minute).UTC().Format(time.RFC3339Nano)}
+	if index < 0 {
+		x.Task.Steps = append(x.Task.Steps, s)
+		index = len(x.Task.Steps) - 1
+	} else {
+		x.Task.Steps[index] = s
+	}
+	if e := x.runner.save(x.Task, "step.started"); e != nil {
+		return nil, e
+	}
+	out, e := fn(ctx)
+	step := &x.Task.Steps[index]
+	step.FinishedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	if e != nil {
+		// Failed model outputs are evidence for a bounded repair, never a
+		// successful checkpoint. Earlier attempts remain in harness_events.
+		if out != nil {
+			step.Output, _ = json.Marshal(out)
+		}
+		step.Status = "failed"
+		step.Error = e.Error()
+		if ctx.Err() != nil || stringsContainsUnknown(e.Error()) {
+			step.Status = "outcome_unknown"
+		}
+		_ = x.runner.save(x.Task, "step."+step.Status)
+		return nil, e
+	}
+	step.Output, e = json.Marshal(out)
+	if e != nil {
+		return nil, e
+	}
+	step.Status = "succeeded"
+	if e = x.runner.save(x.Task, "step.completed"); e != nil {
+		return nil, e
+	}
+	return step.Output, nil
+}
+func stringsContainsUnknown(s string) bool {
+	return strings.HasPrefix(s, "PROVIDER_INTERRUPTED:") || strings.HasPrefix(s, "PROVIDER_NETWORK_FAILED:")
+}
+func (x *Execution) Checkpoint(id string, output any) error {
+	b, e := json.Marshal(output)
+	if e != nil {
+		return e
+	}
+	for i := range x.Task.Steps {
+		if x.Task.Steps[i].ID == id {
+			x.Task.Steps[i].Output = b
+			return x.runner.save(x.Task, "step.checkpoint")
+		}
+	}
+	return fmt.Errorf("STEP_NOT_FOUND")
+}

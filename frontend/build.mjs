@@ -1,0 +1,7 @@
+import {build} from 'esbuild';
+import {mkdir,copyFile} from 'node:fs/promises';
+await mkdir('dist',{recursive:true});
+await build({entryPoints:['src/main.ts','src/export-pptx/worker.ts'],bundle:true,outdir:'dist',entryNames:'[name]',format:'iife',platform:'browser',target:['es2022'],sourcemap:true});
+await copyFile('index.html','dist/index.html');
+await build({entryPoints:['src/export-pptx/compiler.ts','src/renderer/render.ts','src/scene/snapping.ts'],bundle:true,outdir:'../.local/test-modules',entryNames:'[name]',outExtension:{'.js':'.cjs'},platform:'node',format:'cjs',packages:'bundle'});
+await copyFile('node_modules/pdfjs-dist/build/pdf.worker.mjs','dist/pdf.worker.mjs');

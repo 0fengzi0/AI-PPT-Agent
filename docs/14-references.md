@@ -17,6 +17,12 @@
 
 另通过 Context7 读取了 `/wailsapp/wails`、`/gitbrent/pptxgenjs`、`/microsoft/playwright` 的官方仓库文档/代码片段；相应信息以官方 owning source 为准。
 
+## 项目参考
+
+| ID | 来源 | 用途与边界 |
+| --- | --- | --- |
+| P1 | [arcsin1/oh-my-ppt，固定提交 dec49ccd](https://github.com/arcsin1/oh-my-ppt/tree/dec49ccd142746fbc7a345bc8a0f78a227813fd0) | 2026-12-09 按用户提供地址阅读技能、风格包、版式槽位、设计规范与生成/写入链路；[对照分析与建议](20-skill-design-reference.md)。未执行其生成、导入或导出，不将 README 数量和还原率作为本项目验收证据 |
+
 ## 用户和本地资料
 
 | ID | 资料 | 用途与边界 |

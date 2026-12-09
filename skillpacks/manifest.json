@@ -1,0 +1,131 @@
+[
+  {
+    "id": "requirement-analysis",
+    "name": "需求解析",
+    "version": "0.1.0",
+    "input": "request",
+    "output": "requirements",
+    "capabilities": [
+      "llm.text"
+    ],
+    "tools": [
+      "GenerateText"
+    ]
+  },
+  {
+    "id": "outline-content",
+    "name": "大纲与内容",
+    "version": "0.1.0",
+    "input": "requirements",
+    "output": "outline",
+    "capabilities": [
+      "llm.text"
+    ],
+    "tools": [
+      "GenerateText"
+    ]
+  },
+  {
+    "id": "visual-design",
+    "name": "视觉设计",
+    "version": "0.1.0",
+    "input": "outline",
+    "output": "image",
+    "capabilities": [
+      "image.generate"
+    ],
+    "tools": [
+      "GenerateImage"
+    ]
+  },
+  {
+    "id": "scene-reconstruction",
+    "name": "页面重建",
+    "version": "0.1.4",
+    "input": "image+content",
+    "output": "scene",
+    "capabilities": [
+      "llm.vision"
+    ],
+    "tools": [
+      "AnalyzeImage"
+    ]
+  },
+  {
+    "id": "layout-assistance",
+    "name": "制作辅助",
+    "version": "0.1.0",
+    "input": "scene+scope",
+    "output": "commands",
+    "capabilities": [
+      "llm.text"
+    ],
+    "tools": [
+      "ProposeCommands"
+    ]
+  },
+  {
+    "id": "annotated-editing",
+    "name": "对话与标注编辑",
+    "version": "0.1.0",
+    "input": "scene+scope+annotations",
+    "output": "commands",
+    "capabilities": [
+      "llm.text"
+    ],
+    "tools": [
+      "ProposeCommands"
+    ]
+  },
+  {
+    "id": "template-analysis",
+    "name": "模板分析",
+    "version": "0.1.1",
+    "input": "source-pages",
+    "output": "template",
+    "capabilities": [
+      "llm.vision"
+    ],
+    "tools": [
+      "AnalyzeImage"
+    ]
+  },
+  {
+    "id": "template-application",
+    "name": "模板应用",
+    "version": "0.1.0",
+    "input": "template+content",
+    "output": "scene",
+    "capabilities": [
+      "llm.text"
+    ],
+    "tools": [
+      "GenerateText"
+    ]
+  },
+  {
+    "id": "presentation-review",
+    "name": "质量检查",
+    "version": "0.1.0",
+    "input": "scene+render",
+    "output": "review",
+    "capabilities": [
+      "llm.vision"
+    ],
+    "tools": [
+      "AnalyzeImage"
+    ]
+  },
+  {
+    "id": "export-delivery",
+    "name": "导出与交付",
+    "version": "0.1.0",
+    "input": "snapshot",
+    "output": "delivery",
+    "capabilities": [],
+    "tools": [
+      "CompilePPTX",
+      "AtomicSave"
+    ]
+  }
+]

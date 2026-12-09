@@ -30,6 +30,32 @@
 
 ## 2. 编辑命令与模型补丁
 
+### 2026-12-09 已实现：项目文件夹设置
+
+- `Settings.Get`：无输入，返回 `{projectsDirectory}`，为当前默认项目文件夹的绝对路径；未设置时使用应用数据目录下的 `projects`。
+- `Settings.Save`：输入 `{projectsDirectory}`。要求完整绝对路径，创建缺少的目录并检查临时文件写入/清理成功后持久保存；失败不替换旧设置。此配置与模型密钥分开，返回值不含密钥。
+- `Project.Create`：`directory` 为空时在默认项目文件夹下按项目 ID 创建独立子目录；显式目录直接作为本次项目目录，不修改默认设置。移除 `lesson-fixture` 产品创建模式，非空 `mode` 返回 `INVALID_INPUT`。已有项目路径与修订不变。
+- `Project.PickDirectory`：桌面版使用原生目录选择器，返回 `{directory}`；取消时路径为空，前端保留当前输入。浏览器开发版输入完整路径。
+
+此变更不修改 Deck Scene 或素材处理 Schema。
+
+### 2026-12-09 已实现：本地素材处理接口
+
+Asset.PrepareReferences 和 Asset.CropSheet 共用[0.1.0 请求 Schema](../schemas/asset-recovery.schema.json)，[示例](../examples/asset-recovery/crop-sheet.request.json)不包含真实项目或素材。输入含 projectId、baseRevision、assetId、sha256、sheetSizePx，以及有序 regions；每个区域含唯一 key 和 boxPx=[左,上,宽,高]，单位为实际源图像素。右侧和下侧边界不包含在范围内。不同于开发助手裁切脚本的 [左,上,右,下]，两种格式不能直接混用。
+
+- PrepareReferences 最多4个区域，保持顺序，超限图片等比缩小至每张40,000像素以内，不放大小图。输出为项目内暂存素材及来源清单，不写 Scene 修订，不调用或上传给模型。
+- CropSheet 最多16个互不重叠区域，保留原尺寸和 alpha，以一个基础修订检查的可撤销操作登记到 Deck.assets。插入页面是另外一次可撤销命令。不识别主体、去字、去背景或自动判定视觉质量。
+- 两者均校验真实尺寸、文件摘要、整数坐标、范围与解码像素总量（最多3200万）。完整批次先校验及编码，再保存不可变文件；落盘或提交失败时不部分修改 Scene。可能保留未引用的暂存文件和 derived-assets 清单，清单不代表 Scene 提交成功。
+- 返回 id、mode、baseRevision、assets、reviewStatus=unchecked；每项保存 key、源图ID/摘要/尺寸、boxPx 和输出素材摘要。CropSheet 成功另返回新 Deck。清单可通过 Record.List(kind=derived-assets) 查询。
+
+Run.Start(kind=reconstruct) 接收[重建输入契约0.1.0](../schemas/reconstruction-input.schema.json)，[示例](../examples/asset-recovery/reconstruct.input.json)只含虚构素材标识。recoveredAssets 最多16个、须已存在冻结 Scene，且不能重复或包含原始参考图。新增显式布尔 sendRecoveredImages：缺省/false 保持旧任务只传独立素材元信息；true 按原始图、recoveredAssets 顺序发送完整 PNG/JPEG 像素，每张前附序号、assetId、SHA-256、尺寸和 MIME。界面提供发送开关、目标服务和图片数说明。
+
+多图发送要求当前连接分别通过 vision 和 multi-image。Provider.Test(kind=multi-image) 使用两张本地随机色块图并核对有序 JSON 答案，只证明此次两张图测试，不推断16张服务容量。测试期间配置变化时，迟到结果不能写入新配置；保存连接后能力状态仍全部失效。两种文本协议均实现多图序列化，不自动重试为单图。
+
+应用输入上限为原图加最多16张独立素材、原始图片数据合计32MiB、单张3200万像素且每边不超过16384像素；这是本地保护值，服务自身限制需另行确认。启动前验证、执行前复核被冻结素材摘要及尺寸，拒绝未经授权引用、远程URL/非PNG-JPEG数据和超限输入。步骤证据记录有序 visualInputs 摘要，任务输入与输入清单不嵌入 base64。未发送的独立素材不出现在 visualInputs 中。
+
+输出 image 节点仅能引用原始参考图或显式批准的独立素材，其他项目素材亦拒绝。独立裁片可使用完整 crop，原参考图的大面积截图限制保持有效。候选仍经 Schema、内容、基础修订和原有预算/检查点通道处理；输入图片不增加生图计数，但会产生视觉服务用量。任务仍最多3次请求、0次生图；未知远端结果不自动重试。图片传输测试不证明视觉质量，reviewStatus 保持 unchecked。Deck Scene 保持0.1.0。
+
 MVP 使用领域命令，而不是允许任意 JSON 指针修改数据库。允许列表包括：`SetText`、`SetNodeStyle`、`MoveNode`、`ResizeNode`、`ReorderNodes`、`ReplaceAsset`、`SetTableCells`、`SetChartData`、`InsertSlide`、`RemoveSlide`、`ReorderSlides`、`UpdateTheme`。
 
 AI 和人工编辑使用相同入口。提交前检查项目、页面、节点、字段范围、基础版本、内容义务和能力；所有命令在同一事务内成功或全部拒绝。

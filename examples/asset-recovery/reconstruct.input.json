@@ -1,0 +1,12 @@
+{
+  "baseRevision": 3,
+  "referenceAssets": ["asset-example-reference"],
+  "recoveredAssets": ["asset-example-brush", "asset-example-mountain"],
+  "sendRecoveredImages": true,
+  "plan": {
+    "title": "图片重建示例",
+    "audience": "演示",
+    "theme": {"id": "theme-example", "revision": 1, "name": "示例主题", "bodyFont": "Microsoft YaHei", "displayFont": "Microsoft YaHei", "colors": ["#172033", "#FFFFFF"]},
+    "pages": [{"id": "slide-example", "title": "准确标题", "points": ["准确正文。"], "notes": [], "design": "保留原图布局并使用批准素材"}]
+  }
+}

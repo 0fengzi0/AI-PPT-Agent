@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/schemas/reconstruction-input/0.1.0",
+  "title": "Image reconstruction task input 0.1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["baseRevision", "plan", "referenceAssets"],
+  "properties": {
+    "baseRevision": {"type": "integer", "minimum": 1},
+    "referenceAssets": {"type": "array", "minItems": 1, "maxItems": 1, "items": {"$ref": "#/$defs/id"}},
+    "recoveredAssets": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+    "sendRecoveredImages": {"type": "boolean", "default": false, "description": "Explicit permission to send recovered image pixels; absent/false sends only metadata."},
+    "plan": {
+      "type": "object", "additionalProperties": false,
+      "required": ["title", "theme", "pages"],
+      "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "audience": {"type": "string"},
+        "theme": {"$ref": "#/$defs/theme"},
+        "pages": {
+          "type": "array", "minItems": 1, "maxItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["id", "title", "points"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "title": {"type": "string", "minLength": 1},
+              "points": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+              "notes": {"type": ["array", "null"], "items": {"type": "string"}},
+              "design": {"type": "string"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"},
+    "theme": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "revision", "name", "bodyFont", "displayFont", "colors"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "revision": {"type": "integer", "minimum": 1},
+        "name": {"type": "string"}, "bodyFont": {"type": "string", "minLength": 1}, "displayFont": {"type": "string", "minLength": 1},
+        "colors": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^#[A-Fa-f0-9]{6}$"}}
+      }
+    }
+  }
+}

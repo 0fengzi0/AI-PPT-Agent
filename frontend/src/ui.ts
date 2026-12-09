@@ -1,0 +1,11 @@
+import {escape} from './scene/types';
+export const e=escape;
+export const button=(action:string,label:string,cls='',extra='')=>`<button type="button" data-action="${action}" class="${cls}" ${extra}>${label}</button>`;
+export function notify(message:string,error=false){const n=document.querySelector<HTMLElement>('#notification')!;n.textContent=message;n.className=error?'visible error':'visible';clearTimeout(timer);timer=window.setTimeout(()=>n.className='',error?10000:5000)}
+let timer=0;
+export function run(work:()=>Promise<unknown>){return work().catch(error=>notify(String(error.message??error),true))}
+export function field(label:string,input:string){return `<label class="field"><span>${label}</span>${input}</label>`}
+export function dialog(title:string,content:string,setup?:(d:HTMLDialogElement)=>void){
+ const previousFocus=document.activeElement as HTMLElement|null;
+ const d=document.createElement('dialog');d.innerHTML=`<div class="dialog-heading"><h2>${e(title)}</h2><button type="button" aria-label="关闭" class="icon" data-close>×</button></div>${content}`;document.body.append(d);d.querySelector('[data-close]')!.addEventListener('click',()=>d.close());d.addEventListener('click',evt=>{if(evt.target===d){const r=d.getBoundingClientRect();if(evt.clientX<r.left||evt.clientX>r.right||evt.clientY<r.top||evt.clientY>r.bottom)d.close()}});d.addEventListener('close',()=>{d.remove();if(previousFocus?.isConnected)previousFocus.focus()});d.showModal();setup?.(d);return d;
+}

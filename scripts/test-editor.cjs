@@ -1,0 +1,74 @@
+// Real UI + Go use cases; no model calls. Use an isolated devserver data root.
+const {chromium}=require("playwright");
+const fs=require("node:fs/promises");
+const path=require("node:path");
+const assert=require("node:assert/strict");
+(async()=>{
+ const out=path.resolve(process.argv[3]||".local/acceptance/editor-ui");
+ await fs.mkdir(out,{recursive:true});
+ const browser=await chromium.launch({headless:true,...(process.env.REVIEW_BROWSER_PATH?{executablePath:process.env.REVIEW_BROWSER_PATH}:{})});
+ const context=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:2});
+ const page=await context.newPage(),errors=[],checks=[];page.on("pageerror",e=>errors.push(String(e)));
+ const rpc=(method,params={})=>page.evaluate(async({method,params})=>{const r=await fetch("/rpc",{method:"POST",headers:{"Content-Type":"application/json","X-App-Request":"1"},body:JSON.stringify({method,params})}).then(r=>r.json());if(r.error)throw Error(r.error.message);return r.result},{method,params});
+ const check=(name,details={})=>checks.push({name,status:"passed",...details});
+ let project;
+ try{
+  await page.goto(process.argv[2]||"http://127.0.0.1:18768/");
+  project=await rpc("Project.Create",{title:"编辑器离线验收 · "+Date.now()});
+  let d=await rpc("Project.Snapshot",{projectId:project.id});const slideId=d.slides[0].id;
+  const text=(id,x,y,text)=>({id,type:"text",role:"body",box:{x,y,w:500,h:180},z:3,text,style:{fontFamily:"Microsoft YaHei",fontSizePt:24,color:"#172033",align:"left",verticalAlign:"top",paddingPx:[0,0,0,0],lineHeight:1.2}});
+  d=await rpc("Scene.Apply",{projectId:project.id,baseRevision:d.revision,commands:[{type:"InsertNode",slideId,node:text("ui-first",300,260,"中文输入与拖动验收")},{type:"InsertNode",slideId,node:text("ui-second",100,600,"对齐参照对象")}]});
+  await page.reload();await page.locator(`[data-project="${project.id}"]`).click();
+  await page.locator("#stage").waitFor();await page.screenshot({path:path.join(out,"editor-1440x900-dpi2.png")});
+  const hit=page.locator('[data-hit="ui-first"]');const box=await hit.boundingBox();
+  const scale=await page.locator("#stage").evaluate(el=>el.getBoundingClientRect().width/1920);
+  // Drag left to within four screen pixels of the second object edge.
+  const dx=(100-300)*scale+4;await page.mouse.move(box.x+40,box.y+20);await page.mouse.down();await page.mouse.move(box.x+40+dx,box.y+20,{steps:8});
+  const inFlight=await rpc("Project.Snapshot",{projectId:project.id});assert.equal(inFlight.revision,d.revision);
+  const preview=await page.locator("#slide-frame").evaluate(frame=>frame.contentDocument.querySelector('[data-node="ui-first"]').style.left);assert.equal(preview,"100px");
+  await page.mouse.up();await page.waitForFunction(rev=>document.querySelector("#save-status")?.textContent.includes("修订 "+rev),d.revision+1);
+  d=await rpc("Project.Snapshot",{projectId:project.id});assert.ok(Math.abs(d.slides[0].nodes.find(n=>n.id==="ui-first").box.x-100)<0.01);check("drag-live-preview-snap-and-single-revision");
+  await page.locator('[data-action="undo"]').click();await page.waitForFunction(()=>document.querySelector('[data-hit="ui-first"]')?.style.left==="300px");
+  check("one-undo-restores-drag");
+  await page.locator('[data-action="tab:layers"]').click();await page.locator('[data-layer="ui-first"]').click();
+  await page.locator('[data-action="tab:properties"]').click();
+  await page.locator('[data-prop="text"]').fill("将进酒 · 中文与标点：天生我材必有用。");await page.locator('[data-prop="text"]').press("Tab");
+  await page.waitForFunction(()=>document.querySelector("#save-status")?.textContent.startsWith("已保存"));
+  d=await rpc("Project.Snapshot",{projectId:project.id});assert.equal(d.slides[0].nodes.find(n=>n.id==="ui-first").text,"将进酒 · 中文与标点：天生我材必有用。");check("chinese-text-persistence");
+  await page.locator('[data-action="tab:ai"]').click();await page.locator('[data-action="annotate:circle"]').click();
+  const stage=await page.locator("#stage").boundingBox();await page.mouse.move(stage.x+90,stage.y+90);await page.mouse.down();await page.mouse.move(stage.x+240,stage.y+160,{steps:5});await page.mouse.up();
+  await page.locator('textarea[name="comment"]').fill("把圈出的标题改短");await page.getByRole("button",{name:"保存标注",exact:true}).click();
+  await page.waitForFunction(()=>!document.querySelector("dialog[open]") && document.querySelectorAll("#overlay .annotation.circle").length===1);
+  const annotations=await rpc("Record.List",{projectId:project.id,kind:"annotation"});assert.equal(annotations.length,1);assert.match(annotations[0].screenshotHash,/^[a-f0-9]{64}$/);check("circle-annotation-geometry-revision-screenshot-persistence");
+  d=await rpc("Project.Snapshot",{projectId:project.id});
+  const fitted={...text("ui-fit",900,180,"有限字号修正"),box:{x:900,y:180,w:800,h:90},style:{...text("x",0,0,"").style,fontSizePt:40}};
+  const unresolved={...text("ui-overflow",900,500,"需要重新排版"),box:{x:900,y:500,w:800,h:20}};
+  await rpc("Scene.Apply",{projectId:project.id,baseRevision:d.revision,commands:[{type:"InsertNode",slideId,node:fitted},{type:"InsertNode",slideId,node:unresolved}]});
+  await page.reload();await page.locator('[data-project="'+project.id+'"]').click();await page.locator('#stage').waitFor();
+  await page.locator('[data-action="layout-review"]').click();await page.locator('#apply-layout').click();await page.waitForFunction(()=>!document.querySelector('dialog[open]'));
+  d=await rpc("Project.Snapshot",{projectId:project.id});const adjusted=d.slides[0].nodes.find(n=>n.id==='ui-fit');assert.ok(adjusted.style.fontSizePt>=34&&adjusted.style.fontSizePt<40);assert.equal(d.slides[0].nodes.find(n=>n.id==='ui-overflow').style.fontSizePt,24);check('bounded-layout-repair-preserves-unresolved-content');
+  assert.equal(await page.locator('[data-action="reference-preview"]').isDisabled(),true);check("reference-preview-disabled-without-generated-image");
+  const pixel='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+  const reference=await rpc("Asset.Import",{projectId:project.id,baseRevision:d.revision,filename:"generated-reference.png",data:pixel.split(",")[1]});
+  d=await rpc("Project.Snapshot",{projectId:project.id});d.slides[0].referenceImageAssetId=reference.id;
+  d=await rpc("Scene.Replace",{projectId:project.id,baseRevision:d.revision,deck:d});
+  await page.reload();await page.locator('[data-project="'+project.id+'"]').click();await page.locator('#stage').waitFor();
+  await page.locator('[data-action="reference-preview"]').click();const compare=page.locator("dialog.reference-compare-dialog");await compare.waitFor();
+  await compare.locator("[data-reference-image]").evaluate(img=>img.decode());assert.ok(await compare.locator("[data-reference-image]").evaluate(img=>img.naturalWidth>0));
+  await page.frameLocator('iframe[title="当前可编辑 HTML 页面"]').locator(".deck-slide").waitFor();
+  assert.match(await compare.locator(".dialog-heading h2").textContent(),/生图参考图对照/);check("generated-image-and-editable-html-side-by-side-preview");
+  await compare.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.setViewportSize({width:1024,height:720});await page.screenshot({path:path.join(out,"editor-1024x720-dpi2.png")});
+  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);assert.equal(overflow,false);
+  assert.equal(await page.locator('[data-action="export"]').isVisible(),true);check("1024x720-main-actions-and-drawer");
+  await page.locator('[data-action="export"]').click();await page.locator('[data-format="pptx"]').click();await page.waitForFunction(()=>document.querySelector("#export-progress")?.textContent.startsWith("已保存："),null,{timeout:120000});
+  const saved=await page.locator("#export-progress").textContent();assert.match(saved,/.pptx$/);check("worker-pptx-safe-save",{path:saved.slice(4)});
+  await page.locator('[data-format="html"]').click();await page.waitForFunction(()=>document.querySelector("#export-progress")?.textContent.endsWith(".html"),null,{timeout:120000});check("portable-html-safe-save");
+  await page.getByRole("button",{name:"关闭",exact:true}).click();
+  await page.reload();await page.locator(`[data-project="${project.id}"]`).click();await page.locator("#stage").waitFor();
+  const reopened=await rpc("Project.Snapshot",{projectId:project.id});assert.equal(reopened.revision,d.revision);check("reopen-keeps-scene-and-revision");
+  assert.deepEqual(errors,[]);check("no-uncaught-browser-errors");
+ }catch(e){await page.screenshot({path:path.join(out,"failure.png")}).catch(()=>{});checks.push({name:"execution",status:"failed",error:String(e)});process.exitCode=1}
+ finally{await fs.writeFile(path.join(out,"editor-report.json"),JSON.stringify({project,checks,errors,ime:"text-input verified; physical IME composition still requires native desktop verification"},null,2));await browser.close()}
+ console.log(JSON.stringify({checks,errors}));
+})().catch(e=>{console.error(e);process.exitCode=1});

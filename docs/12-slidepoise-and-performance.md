@@ -4,6 +4,8 @@
 
 ## 1. 参考目标
 
+后续实测（2026-12-09）：本项目已执行[单页图片 → HTML PPT 对照](21-image-html-reconstruction-test.md)，借鉴下述方法改进运行时提示词；没有执行或改写 SlidePoise 生成任务，亦没有建立两条管线之间的质量或性能优势结论。
+
 产品需要同时保留设计质量、原生可编辑性和真实视觉检查。SlidePoise 是质量参考与可选集成来源，用户现有反馈证明它值得比较；它不证明新平台已经能够达到相同效果或更快。
 
 本次阅读了 `SKILL.md`、`references/workflow.md`、`deck-orchestration.md`、`runtime-host.md`、`reconstruction.md`、`scripts/slidepoise_runtime.py` 和相关字体/预览代码。源位置见研究依据 L1。

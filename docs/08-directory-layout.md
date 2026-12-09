@@ -1,10 +1,12 @@
 # 目录结构与职责
 
+> 实现进展（2026-12-09）：已进入可运行 Windows 开发版与真实验收阶段。原文中的“尚未实现/未来任务”是设计时状态；当前构建、模块能力及测试边界见 [运行与验收](19-running-and-testing.md)。任务未勾选不能推断完全没有源码，也不能仅因源码存在改为验收通过。
+
 ## 1. 当前实际内容
 
-当前有 README、协作约定、docs 文档集、schemas/deck.schema.json、examples/decks/minimal.deck.json 和模块空目录。既有 `.agents/skills/blue-cyan-conference` 保留原样，可在授权和许可明确后作为测试案例来源。
+当前有 README、协作约定、docs 文档集、docs/ui/app-wireframes.html 离线界面线框稿、schemas/deck.schema.json、examples/decks/minimal.deck.json 和模块空目录。既有 `.agents/skills/blue-cyan-conference` 保留原样，可在授权和许可明确后作为测试案例来源。
 
-下方是目标结构：目录已经建立，标注为“后续”的代码/配置文件尚不存在。不要因为出现文件名就认为能运行构建命令。
+下方是目标结构：主体目录已经建立，标注为“后续新增”的目录和后续代码/配置文件尚不存在。不要因为出现文件名就认为能运行构建命令。
 
 ## 2. 目标源码结构
 
@@ -41,7 +43,10 @@ AI-PPT-Agent/
 │   │   │   ├── templates/      # 上传、分析候选、模板库与预览
 │   │   │   ├── conversation/
 │   │   │   ├── runs/
-│   │   │   └── settings/
+│   │   │   ├── settings/
+│   │   │   ├── exports/        # 后续新增：导出配置、预检与报告界面
+│   │   │   ├── history/        # 后续新增：版本恢复与 AI 候选差异
+│   │   │   └── presentation/   # 后续新增：只读演示与翻页
 │   │   ├── scene/              # 生成类型、补丁、能力矩阵
 │   │   ├── renderer/           # 隔离的 HTML 渲染
 │   │   ├── export-pptx/        # Scene→原生对象编译器与 Worker
@@ -89,7 +94,13 @@ AI-PPT-Agent/
     ├── 13-decisions.md
     ├── 14-references.md
     ├── 15-confirmed-requirements.md
-    └── assets/workflow-reference.png
+    ├── 16-app-ui-design.md
+    ├── 17-editor-interactions.md
+    ├── 18-ui-visual-design.md
+    ├── ui/app-wireframes.html  # 当前已有：离线界面线框稿，不是运行应用
+    └── assets/
+        ├── workflow-reference.png
+        └── ui/                # 两张 gpt-image 界面设计图及 generation-prompts.json
 ```
 
 ## 3. 模块依赖
