@@ -1,0 +1,20 @@
+.editor-toolbar { overflow-x:auto; flex-shrink:0; }
+.editor-toolbar > .actions { flex-shrink:0; }
+.recovery-output { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
+.recovery-output figure { margin:0; padding:12px; border:1px solid var(--line); border-radius:8px; }
+.recovery-output figcaption { overflow-wrap:anywhere; }
+.recovery-output img { margin:10px 0; background:repeating-conic-gradient(#edf0f4 0% 25%,white 0% 50%) 0 0/16px 16px; }
+.recovery-output a { display:inline-block; margin:8px 12px 8px 0; }
+.recovery-dialog { display:flex; flex-direction:column; overflow:hidden; max-height:90vh; }
+.recovery-dialog > .dialog-heading, .recovery-controls { flex-shrink:0; }
+.recovery-scroll { overflow:auto; min-height:0; padding-right:8px; }
+.recovery-controls { background:white; padding-top:12px; border-top:1px solid var(--line); flex-wrap:wrap; }
+.recovery-table-wrap { overflow-x:auto; }
+.recovery-table { width:100%; border-collapse:collapse; margin-bottom:12px; }
+.recovery-table th { font-size:11px; text-align:left; padding:4px; }
+.recovery-table td { padding:4px; }
+.recovery-table input { min-width:56px; width:100%; padding:7px; }
+.recovery-table td:first-child { width:30%; }
+.recovery-dialog details { margin:10px 0; }
+.recovery-dialog summary { cursor:pointer; color:var(--muted); font-size:11px; }
+.recovery-dialog .actions select { min-width:0; flex:1; }

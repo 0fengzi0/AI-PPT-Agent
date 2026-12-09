@@ -14,10 +14,11 @@ dist/
 out/
 coverage/
 *.log
+cmd/desktop/appicon_windows_*.syso
 
 # Runtime projects belong outside the source tree by default
 .local/
-workspace/
+/workspace/
 *.db
 *.db-wal
 *.db-shm

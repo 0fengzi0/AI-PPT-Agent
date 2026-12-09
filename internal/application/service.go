@@ -122,6 +122,8 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		}
 	}
 	switch method {
+	case "Reference.Import":
+		return s.importReference(raw)
 	case "Asset.PrepareReferences":
 		return s.recoverAssets(raw, "references")
 	case "Asset.CropSheet":
@@ -198,6 +200,11 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 				return nil, e
 			}
 		}
+		if envelope.Kind == "reference" {
+			if e := schemas.ValidateReferenceImage(envelope.Input, "#/$defs/generationInput"); e != nil {
+				return nil, e
+			}
+		}
 		var v struct {
 			ProjectID string         `json:"projectId"`
 			Kind      string         `json:"kind"`
@@ -224,7 +231,7 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		if e = json.Unmarshal(task.Output, &candidate); e != nil {
 			return nil, e
 		}
-		if (task.Kind == "generate" || task.Kind == "reconstruct") && candidate.Deck != nil {
+		if (task.Kind == "generate" || task.Kind == "reconstruct" || task.Kind == "reference") && candidate.Deck != nil {
 			return s.Store.Replace(task.ProjectID, candidate.BaseRevision, *candidate.Deck, "ai", "应用生成候选 "+task.ID)
 		}
 		if task.Kind == "edit" && len(candidate.Commands) > 0 {

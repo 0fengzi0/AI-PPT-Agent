@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">AI PPT Agent</title>
+  <desc id="desc">A blue rounded square with two overlapping presentation slides and a cyan four-point sparkle.</desc>
+  <defs>
+    <linearGradient id="tile" x1="128" y1="64" x2="872" y2="984" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#4887FF"/>
+      <stop offset=".52" stop-color="#2864E8"/>
+      <stop offset="1" stop-color="#204BC5"/>
+    </linearGradient>
+    <linearGradient id="card" x1="230" y1="394" x2="782" y2="748" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F1F6FF"/>
+    </linearGradient>
+    <linearGradient id="spark" x1="690" y1="228" x2="806" y2="426" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E4FCFF"/>
+      <stop offset="1" stop-color="#8CE8FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="48" y="48" width="928" height="928" rx="212" fill="url(#tile)"/>
+  <rect x="49" y="49" width="926" height="926" rx="211" stroke="#FFFFFF" stroke-opacity=".14" stroke-width="2"/>
+  <rect x="182" y="288" width="502" height="350" rx="48" fill="#A8CDFF"/>
+  <rect x="230" y="410" width="552" height="354" rx="50" fill="#153DA5" fill-opacity=".2"/>
+  <rect x="230" y="394" width="552" height="354" rx="50" fill="url(#card)"/>
+  <rect x="298" y="468" width="234" height="32" rx="16" fill="#2864E8"/>
+  <rect x="298" y="540" width="158" height="28" rx="14" fill="#2864E8" fill-opacity=".54"/>
+  <rect x="590" y="534" width="120" height="142" rx="22" fill="#2864E8"/>
+  <path d="M744 208C758 281 785 308 858 322C785 336 758 363 744 436C730 363 703 336 630 322C703 308 730 281 744 208Z" fill="url(#spark)" stroke="#2864E8" stroke-width="24" stroke-linejoin="round"/>
+</svg>

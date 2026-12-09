@@ -1,5 +1,7 @@
 import {escape} from './scene/types';
+import './brand.css';
 export const e=escape;
+export const brandIcon=(small=false)=>`<img class="app-icon${small?' small':''}" src="./app-icon.svg" width="${small?29:38}" height="${small?29:38}" alt="AI PPT Agent" draggable="false">`;
 export const button=(action:string,label:string,cls='',extra='')=>`<button type="button" data-action="${action}" class="${cls}" ${extra}>${label}</button>`;
 export function notify(message:string,error=false){const n=document.querySelector<HTMLElement>('#notification')!;n.textContent=message;n.className=error?'visible error':'visible';clearTimeout(timer);timer=window.setTimeout(()=>n.className='',error?10000:5000)}
 let timer=0;

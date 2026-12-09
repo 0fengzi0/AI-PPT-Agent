@@ -39,6 +39,16 @@
 
 此变更不修改 Deck Scene 或素材处理 Schema。
 
+### 2026-12-09 已实现：当前页上传与提示词参考图
+
+输入使用[参考图契约0.1.0](../schemas/reference-image.schema.json)，Deck Scene 保持0.1.0。
+
+- `Reference.Import` 输入 `{projectId,baseRevision,slideId,filename,data}`，data 为 PNG/JPEG 的 base64；[上传示例](../examples/reference-image/upload.request.json)。校验目标页、基础修订、格式、32MiB文件上限和3200万像素上限（每边不超过16384），先落盘不可变素材，再通过统一页面命令绑定 referenceImageAssetId、清除旧 referenceRegion。素材登记与绑定在同一修订中提交，返回新 Deck，支持一次撤销；失败不部分修改 Scene。
+- `Run.Start(kind=reference)` 的 input 为 `{baseRevision,slideId,prompt}`；[生成示例](../examples/reference-image/generate.input.json)。只冻结并验证 image 连接及 visual-design 技能，发送用户提示词和目标画布尺寸。界面预算为 maxRequests=1、maxImages=1，使用现有计数、取消、检查点和未知结果恢复规则。
+- 生成图片先暂存为任务候选，`Run.Preview` 返回含参考图的候选 Deck 与当前修订/冲突状态；`Run.Apply` 经基础修订检查后一次提交、一次撤销。候选只绑定目标页参考图，原生节点保持原内容；不调用文本/视觉连接，不隐式执行图片重建。更换参考图复用同一流程。
+
+参考图对照标签兼容手动上传，不把上传图片标记成 AI 生图产物。实际图片生成质量与 Office 编辑另行验收。
+
 ### 2026-12-09 已实现：本地素材处理接口
 
 Asset.PrepareReferences 和 Asset.CropSheet 共用[0.1.0 请求 Schema](../schemas/asset-recovery.schema.json)，[示例](../examples/asset-recovery/crop-sheet.request.json)不包含真实项目或素材。输入含 projectId、baseRevision、assetId、sha256、sheetSizePx，以及有序 regions；每个区域含唯一 key 和 boxPx=[左,上,宽,高]，单位为实际源图像素。右侧和下侧边界不包含在范围内。不同于开发助手裁切脚本的 [左,上,右,下]，两种格式不能直接混用。

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI PPT Agent · 图标设计</title>
+  <style>
+    :root{font-family:"Segoe UI","Microsoft YaHei",sans-serif;color:#1c2a42;background:#f5f7fb;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0;padding:56px}main{max-width:1160px;margin:auto}
+    header{display:flex;align-items:flex-end;justify-content:space-between;gap:28px;margin-bottom:32px}
+    .eyebrow{color:#2864e8;font-size:11px;font-weight:700;letter-spacing:2px;margin:0 0 12px}
+    h1{font-size:34px;letter-spacing:-1.2px;line-height:1.2;margin:0}header p{font-size:13px;color:#748198;line-height:1.8;max-width:390px;margin:0}
+    .stage{display:grid;grid-template-columns:1.25fr 1fr;gap:20px}.panel{border:1px solid #e2e8f1;border-radius:24px;overflow:hidden}
+    .hero{min-height:480px;background:#fff;display:flex;align-items:center;justify-content:center;position:relative}.hero img{width:min(82%,410px);height:auto}
+    .caption{position:absolute;left:28px;bottom:24px;font-size:11px;letter-spacing:.5px;color:#8390a6}
+    .right{display:grid;grid-template-rows:1fr 1fr;gap:20px}.dark{background:#13213d;display:flex;align-items:center;justify-content:center;gap:28px;padding:28px}.dark img{width:124px;height:124px}.wordmark strong{display:block;font-size:23px;font-weight:600;letter-spacing:-.7px;color:white}.wordmark span{display:block;font-size:12px;color:#9caecc;margin-top:9px}
+    .mono{position:relative;background:#eaf0fb;display:flex;justify-content:center;align-items:center;gap:50px;padding:25px}.mono .tile{background:#fff;border:1px solid #dae4f3;border-radius:24px;padding:12px}.mono img{display:block;width:120px;height:120px}.mono .inverse{background:#2864e8;border-color:transparent}.inverse img{filter:brightness(0) invert(1)}
+    .details{display:grid;grid-template-columns:1.35fr 1fr;gap:20px;margin-top:20px}.sizes{padding:28px;background:#fff;display:flex;align-items:center;justify-content:space-around;gap:16px}.size{display:grid;justify-items:center;gap:15px}.size small{font-size:10px;color:#8390a6}
+    .palette{padding:28px;background:#fff;display:flex;align-items:center;justify-content:center;gap:28px}.swatch{width:30px;height:30px;border-radius:10px;margin-bottom:10px}.palette code{font-size:10px;color:#748198}
+    footer{margin-top:24px;color:#8390a6;font-size:11px;line-height:1.8;display:flex;justify-content:space-between;gap:20px}footer a{color:#2864e8;text-decoration:none}
+    @media(max-width:760px){body{padding:24px}header{display:block}header p{margin-top:18px}.stage,.details{grid-template-columns:1fr}.hero{min-height:360px}.dark,.mono{min-height:200px}.sizes{padding:24px 12px;gap:10px}h1{font-size:28px}.palette{justify-content:space-around}footer{display:block}}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="eyebrow">AI PPT AGENT / APP ICON</p><h1>让想法，成为演示。</h1></div>
+      <p>叠放的幻灯片，配合一颗四角星。<br>延续应用的蓝色，让 AI 创作与可编辑页面一眼可见。</p>
+    </header>
+    <div class="stage">
+      <section class="panel hero"><img src="ai-ppt-agent-icon.svg" alt="蓝色圆角应用图标，包含叠放的幻灯片与青色四角星"><span class="caption">主图标 · 透明外边距</span></section>
+      <div class="right">
+        <section class="panel dark"><img src="ai-ppt-agent-icon.svg" alt="深色背景下的主图标"><div class="wordmark"><strong>AI PPT Agent</strong><span>从想法到演示文稿</span></div></section>
+        <section class="panel mono"><div class="tile"><img src="ai-ppt-agent-mark.svg" alt="蓝色单色标记"></div><div class="tile inverse"><img src="ai-ppt-agent-mark.svg" alt="反白单色标记"></div><span class="caption">单色与反白</span></section>
+      </div>
+    </div>
+    <div class="details">
+      <section class="panel sizes" aria-label="实际显示尺寸">
+        <div class="size"><img src="ai-ppt-agent-icon.svg" width="96" height="96" alt="96 像素"><small>96 px</small></div>
+        <div class="size"><img src="ai-ppt-agent-icon.svg" width="64" height="64" alt="64 像素"><small>64 px</small></div>
+        <div class="size"><img src="ai-ppt-agent-icon.svg" width="48" height="48" alt="48 像素"><small>48 px</small></div>
+        <div class="size"><img src="ai-ppt-agent-icon.svg" width="32" height="32" alt="32 像素"><small>32 px</small></div>
+        <div class="size"><img src="ai-ppt-agent-icon.svg" width="16" height="16" alt="16 像素"><small>16 px</small></div>
+      </section>
+      <section class="panel palette" aria-label="图标配色">
+        <div><div class="swatch" style="background:#2864e8"></div><code>#2864E8</code></div>
+        <div><div class="swatch" style="background:#a8cdff"></div><code>#A8CDFF</code></div>
+        <div><div class="swatch" style="background:#8ce8ff"></div><code>#8CE8FF</code></div>
+      </section>
+    </div>
+    <footer><span>图标设计 v1 · 可编辑 SVG / 透明 PNG / 多尺寸 ICO</span><span><a href="ai-ppt-agent-icon.svg">SVG 源文件</a> · <a href="ai-ppt-agent-icon-1024.png">PNG</a> · <a href="ai-ppt-agent.ico">Windows ICO</a></span></footer>
+  </main>
+</body>
+</html>

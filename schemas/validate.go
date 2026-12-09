@@ -24,6 +24,51 @@ var reconstructionOnce sync.Once
 var reconstructionSchema *jsonschema.Schema
 var reconstructionCompileError error
 
+//go:embed reference-image.schema.json
+var ReferenceImageJSON []byte
+var referenceOnce sync.Once
+var referenceSchemas map[string]*jsonschema.Schema
+var referenceCompileError error
+
+func ValidateReferenceImage(raw []byte, fragment string) error {
+	referenceOnce.Do(func() {
+		referenceSchemas = map[string]*jsonschema.Schema{}
+		document, e := jsonschema.UnmarshalJSON(bytes.NewReader(ReferenceImageJSON))
+		if e != nil {
+			referenceCompileError = e
+			return
+		}
+		compiler := jsonschema.NewCompiler()
+		if e = compiler.AddResource("reference-image.json", document); e != nil {
+			referenceCompileError = e
+			return
+		}
+		for _, f := range []string{"#/$defs/importRequest", "#/$defs/generationInput"} {
+			sch, err := compiler.Compile("reference-image.json" + f)
+			if err != nil {
+				referenceCompileError = err
+				return
+			}
+			referenceSchemas[f] = sch
+		}
+	})
+	if referenceCompileError != nil {
+		return referenceCompileError
+	}
+	sch := referenceSchemas[fragment]
+	if sch == nil {
+		return fmt.Errorf("SCHEMA_UNKNOWN")
+	}
+	value, e := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if e == nil {
+		e = sch.Validate(value)
+	}
+	if e != nil {
+		return fmt.Errorf("REFERENCE_INPUT_INVALID: %w", e)
+	}
+	return nil
+}
+
 func ValidateReconstructionInput(raw []byte) error {
 	reconstructionOnce.Do(func() {
 		document, e := jsonschema.UnmarshalJSON(bytes.NewReader(ReconstructionInputJSON))

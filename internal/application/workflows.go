@@ -32,6 +32,7 @@ type WorkflowInput struct {
 	Prompt              string             `json:"prompt"`
 	PageCount           int                `json:"pageCount"`
 	BaseRevision        int                `json:"baseRevision"`
+	SlideID             string             `json:"slideId,omitempty"`
 	Plan                *Plan              `json:"plan,omitempty"`
 	Snapshot            *domain.Deck       `json:"snapshot,omitempty"`
 	Scope               *domain.Scope      `json:"scope,omitempty"`
@@ -90,6 +91,7 @@ func (s *Service) initializeWorkflows() error {
 	}
 	s.Runs.Register("outline", s.outline)
 	s.Runs.Register("generate", s.generate)
+	s.Runs.Register("reference", s.generateReference)
 	s.Runs.Register("reconstruct", s.reconstruct)
 	s.Runs.Register("edit", s.edit)
 	s.Runs.Register("template", s.analyzeTemplate)
@@ -109,6 +111,15 @@ func (s *Service) prepareWorkflow(project, kind string, in WorkflowInput) (Workf
 		return in, fmt.Errorf("RECOVERED_ASSETS_INVALID: 独立恢复素材仅用于图片重建")
 	}
 	ids := []string{"llm"}
+	if kind == "reference" {
+		ids = []string{"image"}
+		if strings.TrimSpace(in.Prompt) == "" || len([]rune(in.Prompt)) > 30000 {
+			return in, fmt.Errorf("REFERENCE_INPUT_INVALID: 请输入1至30000字的生图提示词")
+		}
+		if _, e = referenceSlide(d, in.SlideID); e != nil {
+			return in, e
+		}
+	}
 	if kind == "template" {
 		ids = []string{"vision"}
 		if in.TemplateSource == nil || len(in.ReferenceAssets) < 1 || len(in.ReferenceAssets) > 6 {
