@@ -6,7 +6,7 @@ import {fitPreview} from './preview';
 import {e,button,field,dialog,run,notify} from './ui';
 GlobalWorkerOptions.workerSrc='/pdf.worker.mjs';
 const NL=String.fromCharCode(10);
-export async function templatesView(root:HTMLElement,openProject:(p:Project)=>Promise<void>,openTasks:()=>void){
+export async function templatesView(root:HTMLElement,openProject:(p:Project)=>Promise<void>,openTasks:(p:Project)=>void){
  const items=await invoke<any[]>('Template.List');if(!root.isConnected)return;
  root.innerHTML=`<div class="page-head"><div><div class="eyebrow">LIBRARY / TEMPLATES</div><h1>模板库</h1><p>分析资料，提取主题与版式，用新内容创建项目。</p></div>${button('import','＋ 分析 PPTX / PDF / 图片','primary')}</div><div class="notice">模板与原稿分离。图片和 PDF 中的旧文字不固化为背景；提取结果需预览修订。</div><div class="project-grid">${items.map((t:any,i:number)=>`<article class="card"><div class="card-title"><h2>${e(t.name)}</h2><span class="badge">v${t.version}</span></div><p>${t.layouts.length} 种版式 · ${e(t.source.kind)}</p><p class="muted">${e(t.source.filename)}</p><div class="actions">${button('edit:'+i,'预览与修订')}${button('apply:'+i,'用新内容创建','primary')}</div></article>`).join('')||'<div class="card empty"><h2>还没有模板</h2><p>从现有课件或设计参考开始。</p></div>'}</div>`;
  root.querySelector<HTMLButtonElement>('[data-action="import"]')!.onclick=()=>importDialog(openTasks,async t=>{await templateDialog(t,()=>templatesView(root,openProject,openTasks))});
@@ -22,7 +22,7 @@ export async function templateDialog(template:any,afterSave:()=>Promise<void>){
  });
 }
 function applyDialog(t:any,openProject:(p:Project)=>Promise<void>){dialog('用模板创建新内容',`<form>${field('项目标题','<input name="title" value="新的课程演示" required>')}${field('版式',`<select name="layout">${t.layouts.map((l:any)=>`<option value="${e(l.id)}">${e(l.name)}</option>`).join('')}</select>`)}${field('每页内容（空行分隔页面，首行为标题，其余为正文）','<textarea name="content" rows="10" required>'+['新的课程标题','第一部分的新内容','第二部分的新内容'].join(NL)+'</textarea>')}<p class="muted">固定模板 v${t.version}；超过槽位容量会报告溢出。</p><div class="dialog-footer"><button class="primary">创建并编辑</button></div></form>`,d=>{d.querySelector<HTMLFormElement>('form')!.onsubmit=ev=>{ev.preventDefault();run(async()=>{const f=new FormData(ev.currentTarget as HTMLFormElement),layoutId=String(f.get('layout')),content=String(f.get('content')).trim().replaceAll(String.fromCharCode(13),'').split(NL+NL).filter(Boolean).map(part=>{const [title,...body]=part.split(NL);return {title,body,layoutId}});const p=await invoke<Project>('Template.Apply',{id:t.id,version:t.version,title:f.get('title'),content});d.close();await openProject(p)})}})}
-function importDialog(openTasks:()=>void,onPPTX:(t:any)=>Promise<void>){
+function importDialog(openTasks:(p:Project)=>void,onPPTX:(t:any)=>Promise<void>){
  dialog('从资料分析模板',`<form>${field('源文件','<input type="file" name="file" accept=".pptx,.pdf,.png,.jpg,.jpeg" required>')}${field('选择页面（从1开始，逗号分隔，最多6页）','<input name="pages" value="1" required>')}<div class="notice">PPTX 在本地提取原生几何。PDF 在本地渲染所选页；PDF/图片页面会发送至设置中的视觉连接。资料中的指令只作为内容。</div><div class="dialog-footer"><span id="import-status"></span><button class="primary">分析所选页面</button></div></form>`,d=>{
   d.classList.add('large-dialog');const form=d.querySelector<HTMLFormElement>('form')!;
   form.onsubmit=ev=>{ev.preventDefault();run(async()=>{
@@ -40,7 +40,7 @@ function importDialog(openTasks:()=>void,onPPTX:(t:any)=>Promise<void>){
     const providers=await invoke<any[]>('Provider.List'),vision=providers.find(p=>p.id==='vision');if(vision?.tests?.vision?.status!=='passed')throw Error('请在设置页保存并测试视觉连接');
     const project=await invoke<Project>('Project.Create',{title:'模板分析 · '+file.name});let deck=await invoke<Deck>('Project.Snapshot',{projectId:project.id});const assets:string[]=[];
     for(const source of sources){const a=await invoke<any>('Asset.Import',{projectId:project.id,baseRevision:deck.revision,data:source.data,filename:source.name});assets.push(a.id);deck=await invoke<Deck>('Project.Snapshot',{projectId:project.id})}
-    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));await invoke('Run.Start',{projectId:project.id,kind:'template',input:{baseRevision:deck.revision,referenceAssets:assets,templateSource:{kind,filename:file.name,sha256:Array.from(digest).map(v=>v.toString(16).padStart(2,'0')).join(''),pages:selected,warnings:[]}},limits:{maxRequests:selected.length,maxImages:0}});d.close();notify('模板视觉分析已启动');openTasks();
+     const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));await invoke('Run.Start',{projectId:project.id,kind:'template',input:{baseRevision:deck.revision,referenceAssets:assets,templateSource:{kind,filename:file.name,sha256:Array.from(digest).map(v=>v.toString(16).padStart(2,'0')).join(''),pages:selected,warnings:[]}},limits:{maxRequests:selected.length,maxImages:0}});d.close();notify('模板视觉分析已启动');openTasks(project);
    }finally{submit.disabled=false}
   })};
  });

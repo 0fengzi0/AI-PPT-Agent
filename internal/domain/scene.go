@@ -94,14 +94,14 @@ type Asset struct {
 	Provenance string `json:"provenance,omitempty"`
 }
 type Slide struct {
-	ID                    string   `json:"id"`
-	Revision              int      `json:"revision"`
-	Title                 string   `json:"title"`
-	Background            string   `json:"background"`
-	ReferenceImageAssetID string   `json:"referenceImageAssetId,omitempty"`
-	ReferenceRegion       *Box     `json:"referenceRegion,omitempty"`
-	Notes                 []string `json:"notes,omitempty"`
-	Nodes                 []Node   `json:"nodes"`
+	ID                    string      `json:"id"`
+	Revision              int         `json:"revision"`
+	Title                 string      `json:"title"`
+	Background            string      `json:"background"`
+	ReferenceImageAssetID string      `json:"referenceImageAssetId,omitempty"`
+	ReferenceRegion       *Box        `json:"referenceRegion,omitempty"`
+	Notes                 []string    `json:"notes,omitempty"`
+	Nodes                 []Node      `json:"nodes"`
 	Animations            []Animation `json:"animations,omitempty"`
 	Transition            *Transition `json:"transition,omitempty"`
 }

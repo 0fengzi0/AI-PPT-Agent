@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -34,6 +35,7 @@ type Service struct {
 	Skills    *skills.Registry
 	Dialogs   Dialogs
 	mu        sync.Mutex
+	projectMu sync.RWMutex
 	uploads   map[string]*Upload
 }
 type Upload struct {
@@ -70,6 +72,18 @@ func New(root string) (*Service, error) {
 }
 func (s *Service) Close() { s.Runs.Close(); s.Store.Close() }
 func (s *Service) Invoke(method string, raw string) Response {
+	// Deletion excludes foreground project mutations; the runner separately
+	// guards background work and holds its launch lock until deletion finishes.
+	switch strings.SplitN(method, ".", 2)[0] {
+	case "Project", "Scene", "Asset", "Reference", "Record", "Export", "Run", "Template":
+		if method == "Project.Delete" {
+			s.projectMu.Lock()
+			defer s.projectMu.Unlock()
+		} else {
+			s.projectMu.RLock()
+			defer s.projectMu.RUnlock()
+		}
+	}
 	v, e := s.invoke(method, []byte(raw))
 	if e != nil {
 		message := e.Error()
@@ -101,6 +115,7 @@ type request struct {
 	SHA          string           `json:"sha256"`
 	Sequence     int              `json:"sequence"`
 	ExportID     string           `json:"exportId"`
+	DeleteFiles  bool             `json:"deleteFiles"`
 }
 
 func (s *Service) invoke(method string, raw []byte) (any, error) {
@@ -131,6 +146,12 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 	case "Skill.List":
 		return s.Skills.List(), nil
 	case "Run.List":
+		if r.ProjectID == "" {
+			return nil, fmt.Errorf("PROJECT_REQUIRED: 请先打开一个 PPT 项目查看任务")
+		}
+		if _, e := s.Store.Project(r.ProjectID); e != nil {
+			return nil, e
+		}
 		return s.Runs.List(r.ProjectID)
 	case "Run.Get":
 		return s.Runs.Get(r.ID)
@@ -184,6 +205,13 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 			Confirm bool   `json:"confirmUnknown"`
 		}
 		if e := json.Unmarshal(raw, &v); e != nil {
+			return nil, e
+		}
+		task, e := s.Runs.Get(v.ID)
+		if e != nil {
+			return nil, e
+		}
+		if _, e = s.Store.Project(task.ProjectID); e != nil {
 			return nil, e
 		}
 		return s.Runs.Resume(v.ID, v.Confirm)
@@ -264,6 +292,24 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		return s.Store.SaveWorkspaceSettings(settings.ProjectsDirectory)
 	case "Project.List":
 		return s.Store.List()
+	case "Project.Delete":
+		s.mu.Lock()
+		for _, upload := range s.uploads {
+			if upload.Project == r.ProjectID && time.Since(upload.Created) <= 15*time.Minute {
+				s.mu.Unlock()
+				return nil, fmt.Errorf("PROJECT_BUSY: 项目正在导出，请完成或取消导出后再删除")
+			}
+		}
+		s.mu.Unlock()
+		var result storage.DeleteResult
+		err := s.Runs.WithProjectIdle(r.ProjectID, func() error {
+			var e error
+			result, e = s.Store.Delete(r.ProjectID, r.DeleteFiles, func(tx *sql.Tx) error {
+				return s.Runs.DeleteProjectRecords(tx, r.ProjectID)
+			})
+			return e
+		})
+		return result, err
 	case "Project.Create":
 		if r.Mode != "" {
 			return nil, fmt.Errorf("INVALID_INPUT: 不支持的项目创建模式")
@@ -402,7 +448,7 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		s.mu.Unlock()
 		return true, nil
 	case "App.Capabilities":
-		return map[string]any{"desktop": s.Dialogs != nil, "sceneVersion": "0.1.0", "liveAI": false, "templateAnalysis": false, "nativePreview": false}, nil
+		return map[string]any{"desktop": s.Dialogs != nil, "sceneVersion": domain.SceneVersion, "liveAI": false, "templateAnalysis": false, "nativePreview": false}, nil
 	default:
 		return nil, fmt.Errorf("METHOD_NOT_FOUND: %s", method)
 	}

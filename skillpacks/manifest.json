@@ -13,7 +13,7 @@
       "GenerateText"
     ],
     "module": "requirement-analysis",
-    "summary": "需求解析 运行时技能",
+    "summary": "梳理主题、受众、页数和资料，明确演示文稿的创作要求。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -37,7 +37,7 @@
       "GenerateText"
     ],
     "module": "outline-content",
-    "summary": "大纲与内容 运行时技能",
+    "summary": "规划页面顺序，整理每页标题、正文和讲者备注。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -61,7 +61,7 @@
       "GenerateImage"
     ],
     "module": "visual-design",
-    "summary": "视觉设计 运行时技能",
+    "summary": "统一配色、字体和页面风格，生成逐页设计参考图。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -85,7 +85,7 @@
       "AnalyzeImage"
     ],
     "module": "scene-reconstruction",
-    "summary": "页面重建 运行时技能",
+    "summary": "结合参考图与准确文案，重建可编辑的页面内容和布局。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -109,7 +109,7 @@
       "ProposeCommands"
     ],
     "module": "layout-assistance",
-    "summary": "制作辅助 运行时技能",
+    "summary": "分析对象的对齐、间距和拥挤问题，提供排版调整建议。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -123,7 +123,7 @@
     "id": "annotated-editing",
     "name": "对话与标注编辑",
     "description": "根据文字要求和页面标注，修改指定页面或选中对象。",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "input": "scene+scope+annotations",
     "output": "commands",
     "capabilities": [
@@ -133,7 +133,31 @@
       "ProposeCommands"
     ],
     "module": "annotated-editing",
-    "summary": "对话与标注编辑 运行时技能",
+    "summary": "根据文字要求和页面标注，修改指定页面或选中对象。",
+    "inputSchema": "schemas/skill-input.schema.json",
+    "outputSchema": "schemas/skill-output.schema.json",
+    "requiredCapabilities": [
+      "llm.text"
+    ],
+    "allowedTools": [
+      "ProposeCommands"
+    ]
+  },
+  {
+    "id": "animation-design",
+    "name": "动画设计",
+    "description": "按页面内容与讲述节奏编排受支持的网页及原生 PPTX 动画。",
+    "version": "0.1.0",
+    "input": "scene+scope+request",
+    "output": "commands",
+    "capabilities": [
+      "llm.text"
+    ],
+    "tools": [
+      "ProposeCommands"
+    ],
+    "module": "animation-design",
+    "summary": "根据目标范围和讲述节奏设计首版支持的页面与对象动画。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -157,7 +181,7 @@
       "AnalyzeImage"
     ],
     "module": "template-analysis",
-    "summary": "模板分析 运行时技能",
+    "summary": "从上传资料中提取配色、字体、版式和可替换的内容位置。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -181,7 +205,7 @@
       "GenerateText"
     ],
     "module": "template-application",
-    "summary": "模板应用 运行时技能",
+    "summary": "将新文案和数据填入模板，复用版式并替换原有内容。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -205,7 +229,7 @@
       "AnalyzeImage"
     ],
     "module": "presentation-review",
-    "summary": "质量检查 运行时技能",
+    "summary": "检查内容准确性、文字可读性、页面越界和全篇风格一致性。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
     "requiredCapabilities": [
@@ -228,10 +252,13 @@
       "AtomicSave"
     ],
     "module": "export-delivery",
-    "summary": "导出与交付 运行时技能",
+    "summary": "将确认后的页面导出为可编辑 PPTX，并保存到本地。",
     "inputSchema": "schemas/skill-input.schema.json",
     "outputSchema": "schemas/skill-output.schema.json",
-    "requiredCapabilities": [],
+    "requiredCapabilities": [
+      "pptx.compile",
+      "storage.atomicSave"
+    ],
     "allowedTools": [
       "CompilePPTX",
       "AtomicSave"

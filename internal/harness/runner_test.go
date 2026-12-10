@@ -183,3 +183,49 @@ func TestBudgetPreventsSecondExternalCall(t *testing.T) {
 		t.Fatalf("budget exceeded %+v calls=%d", task, calls)
 	}
 }
+
+func TestStepAuthorizationHappensBeforeChargingAndPersistsTool(t *testing.T) {
+	store, _ := storage.New(t.TempDir())
+	defer store.Close()
+	r, _ := New(store.Catalog)
+	defer r.Close()
+	var authorized bool
+	r.SetAuthorizer(func(kind, tool string, skills any) error {
+		authorized = kind == "llm.text" && tool == "GenerateText" && skills == "bound"
+		return fmt.Errorf("SKILL_PERMISSION_DENIED")
+	})
+	r.Register("probe", func(ctx context.Context, x *Execution) (any, error) {
+		_, err := x.StepWithTool(ctx, "blocked", "llm.text", "GenerateText", "hash", "bound", false, func(context.Context) (any, error) {
+			t.Fatal("external function ran after authorization denial")
+			return nil, nil
+		})
+		return nil, err
+	})
+	task, err := r.Start("project", "probe", nil, Limits{Requests: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task = wait(t, r, task.ID)
+	if !authorized || task.Requests != 0 || len(task.Steps) != 0 || task.Status != "failed" {
+		t.Fatalf("authorization was not enforced before charging: %+v", task)
+	}
+}
+
+func TestStepStoresExplicitTool(t *testing.T) {
+	store, _ := storage.New(t.TempDir())
+	defer store.Close()
+	r, _ := New(store.Catalog)
+	defer r.Close()
+	r.Register("probe", func(ctx context.Context, x *Execution) (any, error) {
+		_, err := x.StepWithTool(ctx, "ok", "llm.text", "GenerateText", "hash", "bound", false, func(context.Context) (any, error) { return true, nil })
+		return true, err
+	})
+	task, err := r.Start("project", "probe", nil, Limits{Requests: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task = wait(t, r, task.ID)
+	if task.Status != "succeeded" || len(task.Steps) != 1 || task.Steps[0].Tool != "GenerateText" {
+		t.Fatalf("tool binding not persisted: %+v", task)
+	}
+}

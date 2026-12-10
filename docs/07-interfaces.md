@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | Project.Create / Open / Copy | 名称、由保存选择器批准的目录句柄 | projectId、格式版本、状态 |
 | Project.GetSnapshot | projectId、revision? | Deck 快照、能力和保存状态 |
+| Project.Delete | projectId、deleteFiles? | filesDeleted、warning? |
 | Source.Import | projectId、批准的文件句柄 | sourceId、解析状态 |
 | Session.Create / SendMessage | projectId、sessionId、文本、选中范围 | messageId、runId? |
 | Outline.Update | projectId、baseRevision、内容与页序 | 新修订或冲突 |
@@ -15,6 +16,7 @@
 | Scene.RestoreRevision | projectId、revision | 新修订，历史不被改写 |
 | Run.Start | projectId、workflow、scope、配置/预算引用 | runId |
 | Run.Get / Cancel / Resume | runId、恢复策略? | 最新状态 |
+| Run.List | projectId（必填） | 仅本项目的任务 |
 | Run.RetryStep | runId、stepId、未知结果确认策略? | attemptId |
 | Provider.GetCapabilities / Test | providerId、配置引用 | 能力、连接状态与诊断 |
 | Provider.SaveConfig | 端点、模型、密钥写入请求 | 脱敏配置；不回传原密钥 |
@@ -30,6 +32,8 @@
 
 2026-12-09 技能列表补充：`Skill.List` 为每项返回 `description`（中文用途简介）和 `builtin`（是否随应用内置），来源标记由加载器确定。现有版本、工具和摘要字段继续用于运行追踪；技能卡片仅展示名称、简介与内置标记。此变更不修改 Deck Scene 契约，也不增加用户插件安装接口。
 
+2026-12-09 技能运行时合同补充：加载器启动时校验每项技能的 `module`、`summary`、输入/输出 Schema 引用、所需能力和允许工具，并编译引用的 JSON Schema；同时校验 `SKILL.md` 头信息与清单的 ID/名称/版本一致。每个步骤保存技能 ID、版本、摘要引用和内容 SHA-256。Harness 在请求计数和费用预留前校验步骤能力与显式工具绑定；工具或技能内容变化会使已有步骤的输入绑定失效，不得复用旧检查点。契约通过后才进入外部调用，失败不会增加请求计数。
+
 ## 2. 编辑命令与模型补丁
 
 ### 2026-12-09 已实现：项目文件夹设置
@@ -41,9 +45,17 @@
 
 此变更不修改 Deck Scene 或素材处理 Schema。
 
+### 2026-12-09 已实现：项目内任务与删除
+
+- `Run.List` 必须传 `{projectId}` 并验证项目存在；缺少项目返回 `PROJECT_REQUIRED`，不再通过应用桥获取全局列表。任务仍保存在本机 Harness 数据库，界面按项目呈现。`Run.Resume` 复核项目仍在列表且可打开。
+- `Project.Delete` 输入 `{projectId,deleteFiles}`。deleteFiles缺省/false仅删除最近项目记录并释放本进程句柄；源文件与任务保留，重新打开原目录恢复。true清除项目数据库（含历史、标注等记录）、内容寻址图片，以及该项目全部任务和事件；已导出文件和未识别文件保留。只接受已登记项目ID，删除目标由后端查出，不接收任意路径。
+- 删除与前台项目操作互斥，并锁定 Harness 启动/恢复；存在实际执行或排队 worker 返回 `PROJECT_BUSY`，不依赖最多100条列表或已写出的终态判断。有效导出会话也返回 `PROJECT_BUSY`。后台其他项目不受删除范围影响。
+- 删除前校验目录真实路径、项目身份及普通文件；拒绝路径链接/磁盘根目录或被替换的项目。关闭数据库后把源文件移动到相邻临时目录，移动/目录事务失败则恢复文件并回滚任务与项目记录。成功提交后清理临时文件；清理失败返回 warning及保留路径，filesDeleted=false，界面显示该结果。进程在暂存与提交之间崩溃时尚无自动恢复机制，需要依据暂存目录恢复，不能宣称覆盖任意断电场景。
+- 成功返回 `{filesDeleted:true}` 或 `{filesDeleted:false}`（仅移除记录）；清理异常附warning。不修改 Scene 或其他 JSON Schema。
+
 ### 2026-12-09 已实现：当前页上传与提示词参考图
 
-输入使用[参考图契约0.1.0](../schemas/reference-image.schema.json)，Deck Scene 保持0.1.0。
+输入使用[参考图契约0.1.0](../schemas/reference-image.schema.json)；参考图功能未改变 Scene，当前 Scene 版本因后续动画功能升至0.2.0。
 
 - `Reference.Import` 输入 `{projectId,baseRevision,slideId,filename,data}`，data 为 PNG/JPEG 的 base64；[上传示例](../examples/reference-image/upload.request.json)。校验目标页、基础修订、格式、32MiB文件上限和3200万像素上限（每边不超过16384），先落盘不可变素材，再通过统一页面命令绑定 referenceImageAssetId、清除旧 referenceRegion。素材登记与绑定在同一修订中提交，返回新 Deck，支持一次撤销；失败不部分修改 Scene。
 - `Run.Start(kind=reference)` 的 input 为 `{baseRevision,slideId,prompt}`；[生成示例](../examples/reference-image/generate.input.json)。只冻结并验证 image 连接及 visual-design 技能，发送用户提示词和目标画布尺寸。界面预算为 maxRequests=1、maxImages=1，使用现有计数、取消、检查点和未知结果恢复规则。
@@ -66,9 +78,15 @@ Run.Start(kind=reconstruct) 接收[重建输入契约0.1.0](../schemas/reconstru
 
 应用输入上限为原图加最多16张独立素材、原始图片数据合计32MiB、单张3200万像素且每边不超过16384像素；这是本地保护值，服务自身限制需另行确认。启动前验证、执行前复核被冻结素材摘要及尺寸，拒绝未经授权引用、远程URL/非PNG-JPEG数据和超限输入。步骤证据记录有序 visualInputs 摘要，任务输入与输入清单不嵌入 base64。未发送的独立素材不出现在 visualInputs 中。
 
-输出 image 节点仅能引用原始参考图或显式批准的独立素材，其他项目素材亦拒绝。独立裁片可使用完整 crop，原参考图的大面积截图限制保持有效。候选仍经 Schema、内容、基础修订和原有预算/检查点通道处理；输入图片不增加生图计数，但会产生视觉服务用量。任务仍最多3次请求、0次生图；未知远端结果不自动重试。图片传输测试不证明视觉质量，reviewStatus 保持 unchecked。Deck Scene 保持0.1.0。
+输出 image 节点仅能引用原始参考图或显式批准的独立素材，其他项目素材亦拒绝。独立裁片可使用完整 crop，原参考图的大面积截图限制保持有效。候选仍经 Schema、内容、基础修订和原有预算/检查点通道处理；输入图片不增加生图计数，但会产生视觉服务用量。任务仍最多3次请求、0次生图；未知远端结果不自动重试。图片传输测试不证明视觉质量，reviewStatus 保持 unchecked。该功能不新增 Scene 字段，当前版本另见动画契约。
 
-MVP 使用领域命令，而不是允许任意 JSON 指针修改数据库。允许列表包括：`SetText`、`SetNodeStyle`、`MoveNode`、`ResizeNode`、`ReorderNodes`、`ReplaceAsset`、`SetTableCells`、`SetChartData`、`InsertSlide`、`RemoveSlide`、`ReorderSlides`、`UpdateTheme`。
+### 2026-12-09 已实现：动画命令与专项 AI
+
+`Scene.Apply` 新增 `SetSlideAnimations {slideId,animations}`、`SetNodeAnimations {slideId,nodeId,animations}` 和 `SetSlideTransition {slideId,transition}`。空列表清除效果，transition=null清除页面切换。字段及枚举见[Scene 0.2.0](../schemas/deck.schema.json)与[动画设计](23-animation-design.md)。对象范围只允许 SetNodeAnimations 且每项目标等于命令 nodeId；整页列表和切换需要页面范围。所有命令带 baseRevision，整批提交一次修订，可撤销。
+
+`Run.Start(kind=edit)` 的 input 增加可选 `animationOnly`，缺省为false。true只接受上述三类命令，后端拒绝内容、位置和样式修改；界面请求数上限3、生图上限0。复用 annotated-editing 0.2.0、持久检查点、取消/恢复、Run.Preview、候选动画播放与 Run.Apply；基础修订变化时拒绝应用。效果设计不发送图片给模型；内容与提示词发送前展示文本连接。
+
+MVP 使用领域命令，而不是允许任意 JSON 指针修改数据库。允许列表包括：`SetText`、`SetNodeStyle`、`MoveNode`、`ResizeNode`、`ReorderNodes`、`ReplaceAsset`、`SetTableCells`、`SetChartData`、`InsertSlide`、`RemoveSlide`、`ReorderSlides`、`UpdateTheme` 及上述动画命令。
 
 AI 和人工编辑使用相同入口。提交前检查项目、页面、节点、字段范围、基础版本、内容义务和能力；所有命令在同一事务内成功或全部拒绝。
 

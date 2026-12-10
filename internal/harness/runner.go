@@ -297,6 +297,35 @@ func (r *Runner) Cancel(id string) error {
 	cancel()
 	return nil
 }
+
+// WithProjectIdle excludes task starts and resumes while project data is removed.
+// Check active execution rather than the limited history page or terminal status:
+// a worker may still be finishing after saving its final status.
+func (r *Runner) WithProjectIdle(project string, fn func() error) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id := range r.active {
+		task, e := r.Get(id)
+		if e != nil {
+			return e
+		}
+		if task.ProjectID == project {
+			return fmt.Errorf("PROJECT_BUSY: 项目有正在执行或排队的任务，请先取消并等待任务结束后再删除")
+		}
+	}
+	return fn()
+}
+
+// DeleteProjectRecords joins the project's catalog transaction. The caller
+// must hold WithProjectIdle until that transaction commits or rolls back.
+func (r *Runner) DeleteProjectRecords(tx *sql.Tx, project string) error {
+	if _, e := tx.Exec("DELETE FROM harness_events WHERE task_id IN (SELECT id FROM harness_tasks WHERE project_id=?)", project); e != nil {
+		return e
+	}
+	_, e := tx.Exec("DELETE FROM harness_tasks WHERE project_id=?", project)
+	return e
+}
+
 func (r *Runner) Close() {
 	r.mu.Lock()
 	r.closed = true
@@ -319,7 +348,7 @@ func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash strin
 	for i, s := range x.Task.Steps {
 		if s.ID == id {
 			index = i
-			if s.InputHash != hash {
+			if s.InputHash != hash || s.Tool != tool {
 				return nil, fmt.Errorf("CHECKPOINT_INPUT_CHANGED: 输入或技能发生变化，需要重新创建任务")
 			}
 			if s.Status == "succeeded" {

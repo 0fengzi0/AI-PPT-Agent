@@ -16,6 +16,8 @@ import (
 type Skill struct {
 	ID                   string   `json:"id"`
 	Name                 string   `json:"name"`
+	Description          string   `json:"description"`
+	Builtin              bool     `json:"builtin"`
 	Version              string   `json:"version"`
 	Input                string   `json:"input"`
 	Output               string   `json:"output"`
@@ -95,25 +97,8 @@ func New() (*Registry, error) {
 	compiled := map[string]*jsonschema.Schema{}
 	for i := range list {
 		s := &list[i]
-		if s.Module == "" {
-			s.Module = s.ID
-		}
-		if s.Summary == "" {
-			s.Summary = s.Name
-		}
-		if s.InputSchema == "" {
-			s.InputSchema = "schemas/skill-input.schema.json"
-		}
-		if s.OutputSchema == "" {
-			s.OutputSchema = "schemas/skill-output.schema.json"
-		}
-		if len(s.RequiredCapabilities) == 0 {
-			s.RequiredCapabilities = append([]string{}, s.Capabilities...)
-		}
-		if len(s.AllowedTools) == 0 {
-			s.AllowedTools = append([]string{}, s.Tools...)
-		}
-		if seen[s.ID] || s.ID == "" || s.Version == "" || s.Name == "" || s.Module == "" || s.Summary == "" || !schemaPathAllowed(s.InputSchema) || !schemaPathAllowed(s.OutputSchema) {
+		s.Builtin = true
+		if seen[s.ID] || s.ID == "" || s.Version == "" || s.Name == "" || s.Description == "" || s.Module == "" || s.Summary == "" || !schemaPathAllowed(s.InputSchema) || !schemaPathAllowed(s.OutputSchema) {
 			return nil, fmt.Errorf("SKILL_INVALID: metadata incomplete for %s", s.ID)
 		}
 		if err = validateList(s.RequiredCapabilities, allowedCapabilities, "SKILL_CAPABILITY_INVALID"); err != nil {
@@ -193,9 +178,9 @@ func (r *Registry) Prompt(ids ...string) (string, []Skill, error) {
 }
 
 // AuthorizeStep is the single application boundary for skill capabilities and tools.
-func (r *Registry) AuthorizeStep(kind string, refs any) error {
+func (r *Registry) AuthorizeStep(kind, tool string, refs any) error {
 	list, ok := refs.([]Skill)
-	if !ok || len(list) == 0 {
+	if !ok || len(list) == 0 || tool == "" {
 		return fmt.Errorf("SKILL_BINDING_INVALID")
 	}
 	allowedForKind := map[string]map[string]bool{
@@ -206,35 +191,21 @@ func (r *Registry) AuthorizeStep(kind string, refs any) error {
 		"pptx.compile":       {"CompilePPTX": true},
 		"storage.atomicSave": {"AtomicSave": true},
 	}[kind]
-	if len(allowedForKind) == 0 {
-		return fmt.Errorf("SKILL_KIND_DENIED: %s", kind)
-	}
-	commonTools := map[string]bool{}
-	for _, tool := range list[0].AllowedTools {
-		if allowedForKind[tool] {
-			commonTools[tool] = true
-		}
+	if !allowedForKind[tool] {
+		return fmt.Errorf("SKILL_KIND_DENIED: %s/%s", kind, tool)
 	}
 	for _, skill := range list {
 		capabilityOK := false
 		for _, capability := range skill.RequiredCapabilities {
 			capabilityOK = capabilityOK || capability == kind
 		}
-		for tool := range commonTools {
-			toolOK := false
-			for _, allowed := range skill.AllowedTools {
-				toolOK = toolOK || allowed == tool
-			}
-			if !toolOK {
-				delete(commonTools, tool)
-			}
+		toolOK := false
+		for _, allowed := range skill.AllowedTools {
+			toolOK = toolOK || allowed == tool
 		}
-		if !capabilityOK {
-			return fmt.Errorf("SKILL_PERMISSION_DENIED: %s cannot run %s", skill.ID, kind)
+		if !capabilityOK || !toolOK {
+			return fmt.Errorf("SKILL_PERMISSION_DENIED: %s cannot run %s/%s", skill.ID, kind, tool)
 		}
-	}
-	if len(commonTools) == 0 {
-		return fmt.Errorf("SKILL_PERMISSION_DENIED: no common tool for %s", kind)
 	}
 	return nil
 }

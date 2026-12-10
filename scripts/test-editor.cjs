@@ -36,7 +36,7 @@ const assert=require("node:assert/strict");
   await page.locator('[data-prop="text"]').fill("将进酒 · 中文与标点：天生我材必有用。");await page.locator('[data-prop="text"]').press("Tab");
   await page.waitForFunction(()=>document.querySelector("#save-status")?.textContent.startsWith("已保存"));
   d=await rpc("Project.Snapshot",{projectId:project.id});assert.equal(d.slides[0].nodes.find(n=>n.id==="ui-first").text,"将进酒 · 中文与标点：天生我材必有用。");check("chinese-text-persistence");
-  await page.locator('[data-action="tab:ai"]').click();await page.locator('[data-action="annotate:circle"]').click();
+   await page.locator('[data-action="tab:ai"]').click();await page.locator('.page-ai-annotations').evaluate(el=>el.open=true);await page.locator('[data-action="annotate:circle"]').click();
   const stage=await page.locator("#stage").boundingBox();await page.mouse.move(stage.x+90,stage.y+90);await page.mouse.down();await page.mouse.move(stage.x+240,stage.y+160,{steps:5});await page.mouse.up();
   await page.locator('textarea[name="comment"]').fill("把圈出的标题改短");await page.getByRole("button",{name:"保存标注",exact:true}).click();
   await page.waitForFunction(()=>!document.querySelector("dialog[open]") && document.querySelectorAll("#overlay .annotation.circle").length===1);

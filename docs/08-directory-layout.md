@@ -67,6 +67,7 @@ AI-PPT-Agent/
 │   ├── scene-reconstruction/
 │   ├── layout-assistance/
 │   ├── annotated-editing/
+│   ├── animation-design/
 │   ├── presentation-review/
 │   └── export-delivery/
 ├── resources/                  # 后续字体清单、合法示例素材与模板

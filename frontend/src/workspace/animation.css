@@ -1,0 +1,19 @@
+.animation-card{border:1px solid var(--line);border-radius:8px;padding:10px;margin:12px 0;min-width:0;background:#fbfcff}
+.animation-card.selected{border-color:#9cbaf6;background:#f4f7ff}
+.animation-card-head{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px}
+.animation-card-head .actions{gap:2px}
+.inspector .animation-card-head button{padding:3px 5px;min-width:23px}
+.animation-target{font-size:10px;color:#748198;overflow-wrap:anywhere;margin-top:7px}
+.inspector .animation-card .field{margin:10px 0}
+.animation-card .property-grid{gap:8px}
+.animation-card form>button{font-size:10px;padding:6px;margin-top:6px}
+.animation-batch{margin:15px 0}
+.animation-batch button{white-space:normal}
+.animation-transition summary{font-size:11px;font-weight:600;cursor:pointer;padding:2px 0}
+.animation-transition+.divider{margin-top:14px}
+.inspector #inspector-content:has(.animation-list) .divider{margin:16px 0}
+.presentation-hint{text-align:center;font-size:11px;margin-top:10px}
+.presentation-controls{gap:14px;flex-wrap:wrap}
+.editor-toolbar{overflow-x:auto;overflow-y:hidden}
+.editor-toolbar>.actions{flex-shrink:0}
+@media(max-width:1100px){.presentation-controls{gap:8px}.presentation-controls button{padding:8px}.presentation-hint{font-size:10px}}

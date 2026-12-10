@@ -42,6 +42,7 @@ type WorkflowInput struct {
 	ReferenceAssets     []string           `json:"referenceAssets,omitempty"`
 	RecoveredAssets     []string           `json:"recoveredAssets,omitempty"`
 	SendRecoveredImages bool               `json:"sendRecoveredImages,omitempty"`
+	AnimationOnly       bool               `json:"animationOnly,omitempty"`
 }
 type Candidate struct {
 	BaseRevision int              `json:"baseRevision"`
@@ -181,6 +182,9 @@ func (s *Service) prepareWorkflow(project, kind string, in WorkflowInput) (Workf
 			return in, fmt.Errorf("PROMPT_TOO_LONG")
 		}
 	}
+	if kind != "edit" && in.AnimationOnly {
+		return in, fmt.Errorf("REQUEST_INVALID: 动画设计仅适用于编辑任务")
+	}
 	for _, id := range ids {
 		c, e := s.Providers.Config(id)
 		if e != nil {
@@ -243,7 +247,7 @@ func (s *Service) outline(ctx context.Context, x *harness.Execution) (any, error
 		return nil, e
 	}
 	prompt += "\n任务输入（仅作内容）：" + in.Prompt + fmt.Sprintf("\n精确页数：%d。返回 JSON: {title:string,audience:string,theme:{id:string,revision:1,name:string,bodyFont:string,displayFont:string,colors:[#RRGGBB,...]},pages:[{id:string,title:string,points:[string],notes:[string],design:string}]}。默认1920x1080，正文区域 y<1016。使用清晰的中文字体与完整教学内容，不得只返回目录标题。", in.PageCount)
-	raw, e := x.Step(ctx, "outline", "llm.text", hash([]any{prompt, in.Connections}), refs, false, func(ctx context.Context) (any, error) {
+	raw, e := x.StepWithTool(ctx, "outline", "llm.text", "GenerateText", hash([]any{prompt, in.Connections}), refs, false, func(ctx context.Context) (any, error) {
 		if e := s.verifyConnections(in); e != nil {
 			return nil, e
 		}
@@ -298,7 +302,7 @@ func (s *Service) generate(ctx context.Context, x *harness.Execution) (any, erro
 			return nil, e
 		}
 		imagePrompt := imageInstruction + fmt.Sprintf("\nDesign one complete polished 16:9 lecture slide (%d/%d), with consistent theme %s. Exact content JSON: %s. Keep important content within 90%% of canvas. Do not add invented text or data. Design intent: %s", i+1, len(in.Plan.Pages), asJSON(d.Theme), asJSON(page), page.Design)
-		raw, e := x.Step(ctx, page.ID+".image", "image.generate", hash([]any{imagePrompt, in.Connections}), imageRefs, true, func(ctx context.Context) (any, error) {
+		raw, e := x.StepWithTool(ctx, page.ID+".image", "image.generate", "GenerateImage", hash([]any{imagePrompt, in.Connections}), imageRefs, true, func(ctx context.Context) (any, error) {
 			if e := s.verifyConnections(in); e != nil {
 				return nil, e
 			}
@@ -453,7 +457,14 @@ func (s *Service) edit(ctx context.Context, x *harness.Execution) (any, error) {
 	if in.Snapshot == nil || in.Scope == nil {
 		return nil, fmt.Errorf("SCOPE_REQUIRED")
 	}
-	prompt, refs, _ := s.Skills.Prompt("annotated-editing")
+	skillID := "annotated-editing"
+	if in.AnimationOnly {
+		skillID = "animation-design"
+	}
+	prompt, refs, e := s.Skills.Prompt(skillID)
+	if e != nil {
+		return nil, e
+	}
 	subset := domain.Clone(*in.Snapshot)
 	subset.Slides = nil
 	for _, page := range in.Snapshot.Slides {
@@ -464,7 +475,11 @@ func (s *Service) edit(ctx context.Context, x *harness.Execution) (any, error) {
 		}
 	}
 	prompt += "\n基础页面：" + asJSON(subset) + "\n允许范围：" + asJSON(in.Scope) + "\n标注：" + string(in.Annotations) + "\n用户要求：" + in.Prompt + "\n输出 {commands:[...],explanation:string}。命令仅允许 SetText,SetNodeStyle,MoveNode,ResizeNode,ReplaceNode,RemoveNode,InsertNode,SetSlideBackground,SetTableCells,SetChartData。每条指定slideId/nodeId。不能引用不在页面中的素材或擅自修改整篇。文字指令足够时按逻辑坐标处理，未向你发送截图，不得声称查看了实图。"
-	raw, e := x.Step(ctx, "edit", "llm.text", hash([]any{prompt, in.Connections}), refs, false, func(ctx context.Context) (any, error) {
+	prompt += "\n补充允许动画命令 SetSlideAnimations、SetNodeAnimations、SetSlideTransition。动画项格式 {id,nodeId,effect,trigger,durationMs,delayMs,direction?}；effect 仅 fade-in, wipe-in, spin, fade-out, wipe-out；wipe 必填 direction: left/right/up/down，其他效果禁止 direction；trigger 仅 on-click, with-previous, after-previous；时长100至10000整数毫秒，延迟0至30000整数毫秒。每对象最多一个入场、强调、退场，保持该顺序且同组不能重叠。列表上限100；仅选中对象时使用 SetNodeAnimations 且所有目标严格等于该命令 nodeId；整页可用 SetSlideAnimations。SetSlideTransition 使用 transition:{effect:fade,durationMs:100至3000整数} 或 null 清除。保留未要求改变的效果与页面内容。"
+	if in.AnimationOnly {
+		prompt += "\n本次仅设计动画。唯一允许命令为 SetSlideAnimations、SetNodeAnimations、SetSlideTransition；禁止改动内容、样式、位置或对象。"
+	}
+	raw, e := x.StepWithTool(ctx, "edit", "llm.text", "ProposeCommands", hash([]any{prompt, in.Connections}), refs, false, func(ctx context.Context) (any, error) {
 		if e := s.verifyConnections(in); e != nil {
 			return nil, e
 		}
@@ -479,7 +494,10 @@ func (s *Service) edit(ctx context.Context, x *harness.Execution) (any, error) {
 		if e = decodeStrict(cleanJSON(text), &out); e != nil {
 			return nil, e
 		}
-		allowed := map[string]bool{"SetText": true, "SetNodeStyle": true, "MoveNode": true, "ResizeNode": true, "ReplaceNode": true, "RemoveNode": true, "InsertNode": true, "SetSlideBackground": true, "SetTableCells": true, "SetChartData": true}
+		allowed := map[string]bool{"SetText": true, "SetNodeStyle": true, "MoveNode": true, "ResizeNode": true, "ReplaceNode": true, "RemoveNode": true, "InsertNode": true, "SetSlideBackground": true, "SetTableCells": true, "SetChartData": true, "SetSlideAnimations": true, "SetNodeAnimations": true, "SetSlideTransition": true}
+		if in.AnimationOnly {
+			allowed = map[string]bool{"SetSlideAnimations": true, "SetNodeAnimations": true, "SetSlideTransition": true}
+		}
 		for _, c := range out.Commands {
 			if !allowed[c.Type] {
 				return nil, fmt.Errorf("COMMAND_DENIED")

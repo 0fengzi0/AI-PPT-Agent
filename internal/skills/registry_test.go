@@ -12,7 +12,7 @@ func TestRegistryLoadsContractsAndDigestsInstructions(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := r.List()
-	if len(items) != 10 {
+	if len(items) != 11 {
 		t.Fatalf("skill count = %d", len(items))
 	}
 	for _, item := range items {
@@ -43,20 +43,27 @@ func TestRegistryAuthorizesCapabilityAndCommonTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.AuthorizeStep("llm.text", textSkills); err != nil {
+	if err := r.AuthorizeStep("llm.text", "GenerateText", textSkills); err != nil {
 		t.Fatal(err)
 	}
 	_, editSkills, err := r.Prompt("annotated-editing")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.AuthorizeStep("llm.text", editSkills); err != nil {
+	if err := r.AuthorizeStep("llm.text", "ProposeCommands", editSkills); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.AuthorizeStep("llm.vision", editSkills); err == nil {
+	_, animationSkills, err := r.Prompt("animation-design")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AuthorizeStep("llm.text", "ProposeCommands", animationSkills); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.AuthorizeStep("llm.vision", "AnalyzeImage", editSkills); err == nil {
 		t.Fatal("editing skill unexpectedly gained vision permission")
 	}
-	if err := r.AuthorizeStep("llm.text", nil); err == nil {
+	if err := r.AuthorizeStep("llm.text", "GenerateText", nil); err == nil {
 		t.Fatal("missing skill binding unexpectedly authorized")
 	}
 }

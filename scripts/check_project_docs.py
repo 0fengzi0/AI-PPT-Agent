@@ -131,7 +131,7 @@ def main() -> int:
 
     requirement_text = (ROOT / "docs/02-requirements.md").read_text(encoding="utf-8")
     requirements = set(re.findall(r"FR-\d{3}", requirement_text))
-    require(requirements == {f"FR-{index:03d}" for index in range(1, 26)}, "Requirement IDs missing")
+    require(requirements == {f"FR-{index:03d}" for index in range(1, 27)}, "Requirement IDs missing")
     task_text = (ROOT / "docs/10-task-backlog.md").read_text(encoding="utf-8")
     require(set(re.findall(r"FR-\d{3}", task_text)) == requirements, "Requirement/task traceability incomplete")
     task_ids = re.findall(r"\| \[ \] ([A-Z]\d{2}) \|", task_text)

@@ -1,0 +1,12 @@
+.project-card{background:#fff;border:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.project-open{display:block;width:100%;padding:0;text-align:left;white-space:normal;border:0;border-radius:10px;flex:1;min-width:0}
+.project-info strong,.project-preview>span{overflow-wrap:anywhere}
+.project-card-actions{display:flex;justify-content:flex-end;padding:0 14px 12px}
+.project-card-actions button{font-size:11px;padding:6px 10px}
+.project-tasks{margin:0 auto;width:100%;max-width:1300px}
+.project-tasks .page-head>div:first-child{min-width:0}
+.project-tasks .eyebrow{overflow-wrap:anywhere}
+.project-tasks .page-head h1{overflow-wrap:anywhere}
+.project-tasks .task{min-width:0}
+.project-tasks .task>p,.project-tasks .task .notice,.project-tasks .step-list>div{overflow-wrap:anywhere}
+.project-tasks .task .actions{flex-wrap:wrap}

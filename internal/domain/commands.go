@@ -121,7 +121,9 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 		changed[s.ID] = true
 		switch c.Type {
 		case "SetSlideAnimations":
-			if c.Animations == nil { return Deck{}, fmt.Errorf("ANIMATION_INVALID: 缺少动画列表") }
+			if c.Animations == nil {
+				return Deck{}, fmt.Errorf("ANIMATION_INVALID: 缺少动画列表")
+			}
 			s.Animations = append([]Animation{}, (*c.Animations)...)
 			continue
 		case "SetSlideTransition":
@@ -193,17 +195,29 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 		n := &s.Nodes[ni]
 		switch c.Type {
 		case "SetNodeAnimations":
-			if c.Animations == nil { return Deck{}, fmt.Errorf("ANIMATION_INVALID: 缺少动画列表") }
+			if c.Animations == nil {
+				return Deck{}, fmt.Errorf("ANIMATION_INVALID: 缺少动画列表")
+			}
 			for _, a := range *c.Animations {
-				if a.NodeID != c.NodeID { return Deck{}, fmt.Errorf("SCOPE_VIOLATION: 动画目标超出指定对象") }
+				if a.NodeID != c.NodeID {
+					return Deck{}, fmt.Errorf("SCOPE_VIOLATION: 动画目标超出指定对象")
+				}
 			}
 			next := []Animation{}
 			inserted := false
 			for _, a := range s.Animations {
-				if a.NodeID != c.NodeID { next = append(next, a); continue }
-				if !inserted { next = append(next, (*c.Animations)...); inserted = true }
+				if a.NodeID != c.NodeID {
+					next = append(next, a)
+					continue
+				}
+				if !inserted {
+					next = append(next, (*c.Animations)...)
+					inserted = true
+				}
 			}
-			if !inserted { next = append(next, (*c.Animations)...) }
+			if !inserted {
+				next = append(next, (*c.Animations)...)
+			}
 			s.Animations = next
 		case "SetText":
 			if n.Type != "text" || c.Text == nil {
@@ -257,7 +271,11 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 		case "RemoveNode":
 			s.Nodes = append(s.Nodes[:ni], s.Nodes[ni+1:]...)
 			animations := []Animation{}
-			for _, a := range s.Animations { if a.NodeID != c.NodeID { animations = append(animations, a) } }
+			for _, a := range s.Animations {
+				if a.NodeID != c.NodeID {
+					animations = append(animations, a)
+				}
+			}
 			s.Animations = animations
 		case "ReplaceAsset":
 			if n.Type != "image" {
