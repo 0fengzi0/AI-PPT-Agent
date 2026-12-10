@@ -82,7 +82,7 @@ func decodeStrict(raw []byte, value any) error {
 }
 func (s *Service) initializeWorkflows() error {
 	var e error
-	s.Skills, e = skills.New()
+	s.Skills, e = skills.NewWithStore(s.Store)
 	if e != nil {
 		return e
 	}

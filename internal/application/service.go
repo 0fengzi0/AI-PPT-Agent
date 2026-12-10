@@ -68,6 +68,7 @@ func New(root string) (*Service, error) {
 		s.Close()
 		return nil, e
 	}
+	service.Runs.SetRetryPlanner(workflowRetryWork)
 	return service, nil
 }
 func (s *Service) Close() { s.Runs.Close(); s.Store.Close() }
@@ -129,6 +130,9 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 	if strings.HasPrefix(method, "Template.") {
 		return s.templateInvoke(method, raw)
 	}
+	if strings.HasPrefix(method, "Skill.") {
+		return s.skillInvoke(method, raw)
+	}
 	if (method == "Project.Create" || method == "Scene.Replace") && r.Deck != nil {
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal(raw, &fields)
@@ -143,8 +147,6 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		return s.recoverAssets(raw, "references")
 	case "Asset.CropSheet":
 		return s.recoverAssets(raw, "crops")
-	case "Skill.List":
-		return s.Skills.List(), nil
 	case "Run.List":
 		if r.ProjectID == "" {
 			return nil, fmt.Errorf("PROJECT_REQUIRED: 请先打开一个 PPT 项目查看任务")
@@ -199,10 +201,12 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 			return nil, err
 		}
 		return s.Runs.UpdateLimits(v.ID, v.Limits)
-	case "Run.Resume":
+	case "Run.Resume", "Run.Retry":
 		var v struct {
-			ID      string `json:"id"`
-			Confirm bool   `json:"confirmUnknown"`
+			ID                 string `json:"id"`
+			Confirm            bool   `json:"confirmUnknown"`
+			MaxRetries         *int   `json:"maxRetries"`
+			ExpectedRetryCount *int   `json:"expectedRetryCount"`
 		}
 		if e := json.Unmarshal(raw, &v); e != nil {
 			return nil, e
@@ -213,6 +217,12 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		}
 		if _, e = s.Store.Project(task.ProjectID); e != nil {
 			return nil, e
+		}
+		if method == "Run.Retry" {
+			if v.ExpectedRetryCount != nil {
+				return s.Runs.Retry(v.ID, v.Confirm, v.MaxRetries, *v.ExpectedRetryCount)
+			}
+			return s.Runs.Retry(v.ID, v.Confirm, v.MaxRetries)
 		}
 		return s.Runs.Resume(v.ID, v.Confirm)
 	case "Run.Start":
@@ -455,6 +465,61 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 }
 func allowedRecord(kind string) bool {
 	return kind == "annotation" || kind == "guides" || kind == "view" || kind == "conversation"
+}
+
+// Match workflow step IDs and their existing finite validation repairs. Count
+// only unfinished work, so retrying a late scene never regenerates saved images.
+func workflowRetryWork(task harness.Task) (harness.RetryWork, error) {
+	var in WorkflowInput
+	if err := json.Unmarshal(task.Input, &in); err != nil {
+		return harness.RetryWork{}, err
+	}
+	done := map[string]bool{}
+	for _, step := range task.Steps {
+		if step.Status == "succeeded" {
+			done[step.ID] = true
+		}
+	}
+	work := harness.RetryWork{}
+	add := func(id string, requests int, image bool) {
+		if !done[id] {
+			work.Requests += requests
+			if image {
+				work.Images += requests
+			}
+		}
+	}
+	switch task.Kind {
+	case "outline", "edit":
+		add(task.Kind, 1, false)
+	case "reference":
+		if in.SlideID == "" {
+			return work, fmt.Errorf("RETRY_INPUT_INVALID: 任务缺少目标页面")
+		}
+		add(in.SlideID+".reference", 1, true)
+	case "generate", "reconstruct":
+		if in.Plan == nil || len(in.Plan.Pages) < 1 || len(in.Plan.Pages) > 100 {
+			return work, fmt.Errorf("RETRY_INPUT_INVALID: 任务缺少有效页面计划")
+		}
+		for _, page := range in.Plan.Pages {
+			if task.Kind == "generate" {
+				add(page.ID+".image", 1, true)
+			}
+			add(page.ID+".scene", 3, false)
+		}
+	case "template":
+		if len(in.ReferenceAssets) < 1 || len(in.ReferenceAssets) > 6 {
+			return work, fmt.Errorf("RETRY_INPUT_INVALID: 任务缺少来源页面")
+		}
+		for i := range in.ReferenceAssets {
+			add(fmt.Sprintf("template.%d", i+1), 1, false)
+		}
+	default:
+		// Preserve compatibility with locally registered/legacy task handlers.
+		work.Requests = max(1, min(500, task.Limits.Requests))
+		work.Images = min(work.Requests, min(200, task.Limits.Images))
+	}
+	return work, nil
 }
 func (s *Service) beginExport(r request) (any, error) {
 	d, e := s.Store.Snapshot(r.ProjectID, r.Revision)

@@ -2,6 +2,9 @@
   "RT_GROUP_ICON": {
     "#3": {
       "0000": "../../resources/brand/ai-ppt-agent.ico"
+    },
+    "#32512": {
+      "0000": "../../resources/brand/ai-ppt-agent.ico"
     }
   }
 }

@@ -1,0 +1,21 @@
+.skill-card{display:flex;flex-direction:column;text-align:left;white-space:normal;min-width:0;box-shadow:0 2px 8px #19355b03}
+.skill-card:hover{background:#fff;border-color:#a4bdf5;box-shadow:0 6px 20px #2864e812}
+.skill-card .card-title{width:100%;gap:12px;margin-bottom:12px}
+.skill-name{font-size:17px;font-weight:700;color:#1c2a42;line-height:1.5}
+.skill-description{display:block;font-size:13px;line-height:1.8;flex:1}
+.skill-card-action{display:flex;align-items:center;justify-content:space-between;color:var(--blue);font-size:12px;margin-top:18px}
+.skill-prompt-dialog{width:min(1040px,calc(100vw - 40px));height:min(800px,calc(100dvh - 48px));max-height:calc(100dvh - 48px);overflow:hidden}
+.skill-prompt-dialog[open]{display:flex;flex-direction:column}
+.skill-prompt-dialog .dialog-heading{flex-shrink:0;margin-bottom:16px;gap:16px}
+.skill-prompt-dialog .dialog-heading h2{line-height:1.5}
+.skill-prompt-form{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.skill-prompt-meta{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.skill-prompt-help{font-size:12px;margin:10px 0 16px;flex-shrink:0}
+.skill-prompt-field{display:flex;flex-direction:column;flex:1;min-height:0;gap:8px}
+.skill-prompt-field>span{font-size:12px;color:#728099}
+.skill-prompt-field textarea{flex:1;min-height:0;resize:none;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:Consolas,"Microsoft YaHei",monospace;font-size:13px;line-height:1.8;padding:16px;tab-size:2;background:#fafbfe}
+.skill-prompt-field textarea[readonly]{color:#748198}
+.skill-prompt-state{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;margin-top:12px;min-height:22px;flex-shrink:0}
+.skill-prompt-error{font-size:12px;line-height:1.6;max-height:70px;overflow:auto;flex-shrink:0}
+.skill-prompt-footer{justify-content:space-between;align-items:center;gap:12px;margin-top:18px;flex-shrink:0}
+@media(max-width:700px){.skill-prompt-dialog{padding:18px;width:calc(100vw - 24px);height:calc(100dvh - 24px);max-height:calc(100dvh - 24px)}.skill-prompt-help{margin-bottom:10px}.skill-prompt-state{font-size:11px}.skill-prompt-footer button{padding:9px 12px}}

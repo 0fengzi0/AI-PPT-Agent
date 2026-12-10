@@ -20,7 +20,8 @@
 | Run.RetryStep | runId、stepId、未知结果确认策略? | attemptId |
 | Provider.GetCapabilities / Test | providerId、配置引用 | 能力、连接状态与诊断 |
 | Provider.SaveConfig | 端点、模型、密钥写入请求 | 脱敏配置；不回传原密钥 |
-| Skill.List / Resolve | module、skillId、version? | 技能元信息、契约、允许工具与版本摘要 |
+| Skill.List / Get | 无参数 / id | 元信息列表 / 完整提示词、内置原文与摘要 |
+| Skill.Save / Reset | id、instructions、expectedDigest / id、expectedDigest | 已保存详情或基础摘要冲突 |
 | Template.Analyze / SaveVersion | 来源句柄、选择页 / 模板候选、基础版本 | runId / templateId 与新版本 |
 | Template.List / Get / Apply | 模板版本、内容、目标项目修订 | 预览/模板 / 新实例候选 |
 | Annotation.Create / Update / Delete | 页面、基础修订、逻辑几何、节点和文字 | 标注版本或冲突 |
@@ -34,7 +35,26 @@
 
 2026-12-09 技能运行时合同补充：加载器启动时校验每项技能的 `module`、`summary`、输入/输出 Schema 引用、所需能力和允许工具，并编译引用的 JSON Schema；同时校验 `SKILL.md` 头信息与清单的 ID/名称/版本一致。每个步骤保存技能 ID、版本、摘要引用和内容 SHA-256。Harness 在请求计数和费用预留前校验步骤能力与显式工具绑定；工具或技能内容变化会使已有步骤的输入绑定失效，不得复用旧检查点。契约通过后才进入外部调用，失败不会增加请求计数。
 
+### 2026-12-11 已实现：技能提示词编辑
+
+请求采用[技能提示词契约0.1.0](../schemas/skill-prompt.schema.json)，独立于 Scene 和运行时技能输入/输出合同。
+
+- `Skill.List` 继续省略完整提示词，增加可选 `customized` 来源状态；卡片可点击。
+- `Skill.Get` 接收 `{id}`，返回技能元信息、当前完整 `instructions`、应用内置 `originalInstructions`、当前内容 `digest` 和 `customized`。[查看示例](../examples/skill-prompts/get.request.json)。
+- `Skill.Save` 接收 `{id,instructions,expectedDigest}`。完整内容须非空白，UTF-8 字节数不超过256 KiB；精确保留提交的换行与文字。保存前比较基础摘要，返回 `SKILL_PROMPT_CONFLICT` 时不覆盖较新内容。[保存示例](../examples/skill-prompts/save.request.json)中的全零摘要为虚构值，实际须使用 Get 返回的 digest。
+- `Skill.Reset` 接收 `{id,expectedDigest}`，经同一冲突检查后删除本机覆盖，返回内置原文与原始摘要；即时持久生效。[还原示例](../examples/skill-prompts/reset.request.json)也须替换基础摘要。
+- 保存/还原先提交本机 settings 表，再更新内存；持久化失败保持已保存提示词，编辑框保留草稿。应用启动从各技能独立的设置记录加载覆盖。内置原文来自编译进应用的技能包，权限、工具、ID与版本仍使用经过验证的清单；文字中的类似元信息内容只是提示词。
+- `Skills.Prompt` 在同一次读取中绑定有效正文与摘要。后续模型请求使用保存后的正文，步骤保留摘要且省略全文；提示词变化使已有步骤输入绑定变化，旧检查点继续拒绝复用。保存与还原不发起模型调用。
+
+输入 Schema 使用完整 JSON Schema 标准验证，其他业务错误包括 `SKILL_NOT_FOUND`、`SKILL_PROMPT_EMPTY`、`SKILL_PROMPT_TOO_LARGE` 与 `SKILL_PROMPT_SAVE_FAILED`。
+
 ## 2. 编辑命令与模型补丁
+
+### 2026-12-10 已实现：框选与组合
+
+`Scene.Apply` 的统一命令新增 `GroupNodes {slideId,groupId,nodeIds}` 和 `UngroupNodes {slideId,groupId}`。前者至少两个节点，选中已有组合时必须含其全部成员，合并成单层组；后者只解除关系，保留节点坐标、文案和层级。两者检查 baseRevision，一批命令只保存一次、撤销一次。对象范围 AI 不允许这两类整组命令，避免通过图层重排越过授权节点；已有编辑命令仍可修改指定节点，删除时同步清理组引用。
+
+框选和选区预览只在前端暂存，不写修订；移动使用 MoveNode 批次，多选缩放使用 ReplaceNode 批次并同步字体、线宽及表格列宽。Scene 因新增持久组合字段升至0.3.0，详见[数据模型](05-data-model.md)。
 
 ### 2026-12-09 已实现：项目文件夹设置
 
@@ -55,7 +75,7 @@
 
 ### 2026-12-09 已实现：当前页上传与提示词参考图
 
-输入使用[参考图契约0.1.0](../schemas/reference-image.schema.json)；参考图功能未改变 Scene，当前 Scene 版本因后续动画功能升至0.2.0。
+输入使用[参考图契约0.1.0](../schemas/reference-image.schema.json)；参考图功能未改变 Scene，当前 Scene 版本因后续组合功能升至0.3.0。
 
 - `Reference.Import` 输入 `{projectId,baseRevision,slideId,filename,data}`，data 为 PNG/JPEG 的 base64；[上传示例](../examples/reference-image/upload.request.json)。校验目标页、基础修订、格式、32MiB文件上限和3200万像素上限（每边不超过16384），先落盘不可变素材，再通过统一页面命令绑定 referenceImageAssetId、清除旧 referenceRegion。素材登记与绑定在同一修订中提交，返回新 Deck，支持一次撤销；失败不部分修改 Scene。
 - `Run.Start(kind=reference)` 的 input 为 `{baseRevision,slideId,prompt}`；[生成示例](../examples/reference-image/generate.input.json)。只冻结并验证 image 连接及 visual-design 技能，发送用户提示词和目标画布尺寸。界面预算为 maxRequests=1、maxImages=1，使用现有计数、取消、检查点和未知结果恢复规则。

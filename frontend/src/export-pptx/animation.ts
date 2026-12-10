@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import {AnimationEffect,Deck,Slide} from '../scene/types';
 import templates from './animation-templates.json';
+import {groupPPTXShapes} from './groups';
 
 const namespace='http://schemas.openxmlformats.org/presentationml/2006/main';
 function timingXML(slide:Slide,shapes:Map<string,string>){
@@ -35,10 +36,10 @@ function timingXML(slide:Slide,shapes:Map<string,string>){
 }
 
 export async function addPPTXAnimations(bytes:Uint8Array,deck:Deck){
- if(!deck.slides.some(s=>s.animations?.length||s.transition))return bytes;
+ if(!deck.slides.some(s=>s.animations?.length||s.transition||s.groups?.length))return bytes;
  const zip=await JSZip.loadAsync(bytes);
  for(let i=0;i<deck.slides.length;i++){
-  const slide=deck.slides[i];if(!slide.animations?.length&&!slide.transition)continue;
+  const slide=deck.slides[i];if(!slide.animations?.length&&!slide.transition&&!slide.groups?.length)continue;
   const path=`ppt/slides/slide${i+1}.xml`,file=zip.file(path);if(!file)throw Error('PPTX_SLIDE_MISSING');
   let xml=await file.async('string');
   if(!xml.includes(`xmlns:p="${namespace}"`))throw Error('PPTX_NAMESPACE_INVALID');
@@ -52,6 +53,7 @@ export async function addPPTXAnimations(bytes:Uint8Array,deck:Deck){
    if(ids.has(value)){let candidate=100000;while(ids.has(String(candidate)))candidate++;value=String(candidate);tag=tag.replace(/\bid="\d+"/,`id="${value}"`)}
    ids.add(value);if(name)shapes.set(name,value);return tag;
   });
+  xml=groupPPTXShapes(xml,slide,deck,ids);
   const transition=slide.transition?`<p:transition xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" spd="${slide.transition.durationMs<500?'fast':slide.transition.durationMs<1500?'med':'slow'}" p14:dur="${slide.transition.durationMs}" advClick="1"><p:fade/></p:transition>`:'';
   const timing=slide.animations?.length?timingXML(slide,shapes):'';
   // Slide child order: cSld, clrMapOvr, transition, timing, extLst.

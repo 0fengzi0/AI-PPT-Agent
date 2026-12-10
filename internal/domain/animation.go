@@ -2,7 +2,7 @@ package domain
 
 import "fmt"
 
-const SceneVersion = "0.2.0"
+const SceneVersion = "0.3.0"
 
 type Animation struct {
 	ID         string `json:"id"`

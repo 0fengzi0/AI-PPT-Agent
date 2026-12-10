@@ -10,6 +10,8 @@ type Command struct {
 	Type       string                     `json:"type"`
 	SlideID    string                     `json:"slideId,omitempty"`
 	NodeID     string                     `json:"nodeId,omitempty"`
+	NodeIDs    []string                   `json:"nodeIds,omitempty"`
+	GroupID    string                     `json:"groupId,omitempty"`
 	Text       *string                    `json:"text,omitempty"`
 	Box        *Box                       `json:"box,omitempty"`
 	Node       *Node                      `json:"node,omitempty"`
@@ -120,6 +122,24 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 		s := &d.Slides[si]
 		changed[s.ID] = true
 		switch c.Type {
+		case "GroupNodes":
+			if err := groupNodes(s, c.GroupID, c.NodeIDs); err != nil {
+				return Deck{}, err
+			}
+			continue
+		case "UngroupNodes":
+			found := false
+			for i, group := range s.Groups {
+				if group.ID == c.GroupID {
+					s.Groups = append(s.Groups[:i], s.Groups[i+1:]...)
+					found = true
+					break
+				}
+			}
+			if !found {
+				return Deck{}, fmt.Errorf("NOT_FOUND: 组合不存在")
+			}
+			continue
 		case "SetSlideAnimations":
 			if c.Animations == nil {
 				return Deck{}, fmt.Errorf("ANIMATION_INVALID: 缺少动画列表")
@@ -270,6 +290,7 @@ func Apply(base Deck, revision int, commands []Command, scope *Scope) (Deck, err
 			*n = *c.Node
 		case "RemoveNode":
 			s.Nodes = append(s.Nodes[:ni], s.Nodes[ni+1:]...)
+			removeGroupMember(s, c.NodeID)
 			animations := []Animation{}
 			for _, a := range s.Animations {
 				if a.NodeID != c.NodeID {

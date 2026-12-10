@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/schemas/skill-prompt/0.1.0",
+  "title": "Local skill prompt requests 0.1.0",
+  "oneOf": [
+    { "$ref": "#/$defs/getRequest" },
+    { "$ref": "#/$defs/saveRequest" },
+    { "$ref": "#/$defs/resetRequest" }
+  ],
+  "$defs": {
+    "skillId": { "type": "string", "minLength": 1 },
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "getRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": { "id": { "$ref": "#/$defs/skillId" } }
+    },
+    "saveRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "instructions", "expectedDigest"],
+      "properties": {
+        "id": { "$ref": "#/$defs/skillId" },
+        "instructions": {
+          "type": "string", "minLength": 1, "maxLength": 262144,
+          "description": "Full prompt text; Go additionally rejects whitespace-only text and enforces a 256 KiB UTF-8 byte limit."
+        },
+        "expectedDigest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "resetRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "expectedDigest"],
+      "properties": {
+        "id": { "$ref": "#/$defs/skillId" },
+        "expectedDigest": { "$ref": "#/$defs/digest" }
+      }
+    }
+  }
+}

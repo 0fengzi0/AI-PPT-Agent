@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -86,7 +87,12 @@ func wait(t *testing.T, r *Runner, id string) Task {
 			t.Fatal(e)
 		}
 		if task.Status != "running" && task.Status != "queued" {
-			return task
+			r.mu.Lock()
+			active := r.active[id] != nil
+			r.mu.Unlock()
+			if !active {
+				return task
+			}
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -227,5 +233,175 @@ func TestStepStoresExplicitTool(t *testing.T) {
 	task = wait(t, r, task.ID)
 	if task.Status != "succeeded" || len(task.Steps) != 1 || task.Steps[0].Tool != "GenerateText" {
 		t.Fatalf("tool binding not persisted: %+v", task)
+	}
+}
+
+func TestRetryLimitIsCumulativeAndEnforced(t *testing.T) {
+	store, err := storage.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	r, err := New(store.Catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+
+	var calls atomic.Int32
+	r.Register("always-fails", func(ctx context.Context, x *Execution) (any, error) {
+		return x.Step(ctx, "operation", "text", "stable-input", nil, false, func(context.Context) (any, error) {
+			calls.Add(1)
+			return nil, fmt.Errorf("LOCAL_FAILURE: expected test failure")
+		})
+	})
+
+	maxRetries := 2
+	task, err := r.Start("project", "always-fails", nil, Limits{Requests: 1, MaxRetries: &maxRetries})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task = wait(t, r, task.ID)
+	for expected := 1; expected <= maxRetries; expected++ {
+		if _, err = r.Retry(task.ID, false, nil); err != nil {
+			t.Fatalf("retry %d was rejected: %v", expected, err)
+		}
+		task = wait(t, r, task.ID)
+		if task.Status != "failed" || task.RetryCount != expected {
+			t.Fatalf("retry count did not accumulate: expected=%d task=%+v", expected, task)
+		}
+	}
+	if _, err = r.Retry(task.ID, false, nil); err == nil || !strings.HasPrefix(err.Error(), "RETRY_EXHAUSTED:") {
+		t.Fatalf("expected exhausted retry limit, got %v", err)
+	}
+	task, err = r.Get(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.Status != "failed" || task.RetryCount != maxRetries || task.Requests != 3 || calls.Load() != 3 {
+		t.Fatalf("exhausted retry changed task or lost cumulative usage: task=%+v calls=%d", task, calls.Load())
+	}
+}
+
+func TestRetryRequiresUnknownConfirmationAndReusesSuccessfulCheckpoints(t *testing.T) {
+	store, err := storage.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	r, err := New(store.Catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+
+	var checkpointCalls, uncertainCalls atomic.Int32
+	r.Register("unknown-then-succeeds", func(ctx context.Context, x *Execution) (any, error) {
+		if _, stepErr := x.Step(ctx, "checkpoint", "text", "checkpoint-v1", nil, false, func(context.Context) (any, error) {
+			checkpointCalls.Add(1)
+			return "kept-result", nil
+		}); stepErr != nil {
+			return nil, stepErr
+		}
+		_, stepErr := x.Step(ctx, "uncertain", "image", "image-v1", nil, true, func(context.Context) (any, error) {
+			if uncertainCalls.Add(1) == 1 {
+				return nil, fmt.Errorf("PROVIDER_INTERRUPTED: response status unknown")
+			}
+			return "completed-after-confirmation", nil
+		})
+		return "workflow-complete", stepErr
+	})
+
+	maxRetries := 1
+	task, err := r.Start("project", "unknown-then-succeeds", nil, Limits{Requests: 5, Images: 2, MaxRetries: &maxRetries})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task = wait(t, r, task.ID)
+	if task.Status != "failed" || len(task.Steps) != 2 || task.Steps[1].Status != "outcome_unknown" {
+		t.Fatalf("expected uncertain remote step: %+v", task)
+	}
+	if _, err = r.Retry(task.ID, false, nil); err == nil || !strings.HasPrefix(err.Error(), "OUTCOME_UNKNOWN:") {
+		t.Fatalf("retry without confirmation was not rejected: %v", err)
+	}
+	afterRejectedRetry, err := r.Get(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterRejectedRetry.RetryCount != 0 || afterRejectedRetry.Status != "failed" || afterRejectedRetry.Requests != 2 {
+		t.Fatalf("rejected retry changed task state: %+v", afterRejectedRetry)
+	}
+
+	if _, err = r.Retry(task.ID, true, nil); err != nil {
+		t.Fatalf("confirmed retry was rejected: %v", err)
+	}
+	task = wait(t, r, task.ID)
+	if task.Status != "succeeded" || task.RetryCount != 1 || !task.RetryConfirmedUnknown {
+		t.Fatalf("confirmed retry did not complete: %+v", task)
+	}
+	if checkpointCalls.Load() != 1 || uncertainCalls.Load() != 2 || task.Requests != 3 {
+		t.Fatalf("retry reran a successful step or skipped the uncertain step: task=%+v checkpointCalls=%d uncertainCalls=%d", task, checkpointCalls.Load(), uncertainCalls.Load())
+	}
+	if len(task.Steps) != 2 || task.Steps[0].Status != "succeeded" || !task.Steps[0].CacheHit || string(task.Steps[0].Output) != `"kept-result"` {
+		t.Fatalf("successful checkpoint was not preserved and reused: %+v", task.Steps)
+	}
+	if task.Steps[1].Status != "succeeded" || task.Steps[1].Attempt != 2 || string(task.Steps[1].Output) != `"completed-after-confirmation"` {
+		t.Fatalf("uncertain step was not retried successfully: %+v", task.Steps[1])
+	}
+}
+
+func TestRetryRejectsSucceededAndActiveTasks(t *testing.T) {
+	store, err := storage.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	r, err := New(store.Catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	r.Register("quick-success", func(context.Context, *Execution) (any, error) { return "done", nil })
+
+	succeeded, err := r.Start("project", "quick-success", nil, Limits{Requests: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	succeeded = wait(t, r, succeeded.ID)
+	if succeeded.Status != "succeeded" {
+		t.Fatalf("setup task did not succeed: %+v", succeeded)
+	}
+	if _, err = r.Retry(succeeded.ID, false, nil); err == nil || err.Error() != "RUN_ALREADY_COMPLETE" {
+		t.Fatalf("succeeded task was not excluded from retries: %v", err)
+	}
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	r.Register("blocked", func(ctx context.Context, _ *Execution) (any, error) {
+		close(entered)
+		select {
+		case <-release:
+			return "done", nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	})
+	active, err := r.Start("project", "blocked", nil, Limits{Requests: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for active task handler")
+	}
+	_, retryErr := r.Retry(active.ID, false, nil)
+	close(release)
+	if retryErr == nil || retryErr.Error() != "RUN_ACTIVE" {
+		t.Fatalf("active task was not excluded from retries: %v", retryErr)
+	}
+	active = wait(t, r, active.ID)
+	if active.Status != "succeeded" {
+		t.Fatalf("active setup task did not finish: %+v", active)
 	}
 }

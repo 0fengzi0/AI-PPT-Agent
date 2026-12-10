@@ -102,6 +102,7 @@ type Slide struct {
 	ReferenceRegion       *Box        `json:"referenceRegion,omitempty"`
 	Notes                 []string    `json:"notes,omitempty"`
 	Nodes                 []Node      `json:"nodes"`
+	Groups                []NodeGroup `json:"groups,omitempty"`
 	Animations            []Animation `json:"animations,omitempty"`
 	Transition            *Transition `json:"transition,omitempty"`
 }
@@ -144,7 +145,7 @@ func (d Deck) Validate() error {
 		return e
 	}
 	fail := func(s string) error { return fmt.Errorf("SCHEMA_INVALID: %s", s) }
-	if !one(d.SchemaVersion, "0.1.0", SceneVersion) || !validID.MatchString(d.ID) || d.Revision < 1 || strings.TrimSpace(d.Title) == "" {
+	if !one(d.SchemaVersion, "0.1.0", "0.2.0", SceneVersion) || !validID.MatchString(d.ID) || d.Revision < 1 || strings.TrimSpace(d.Title) == "" {
 		return fail("项目元数据无效")
 	}
 	c := d.Canvas
@@ -245,6 +246,9 @@ func (d Deck) Validate() error {
 			default:
 				return fail("不支持节点类型")
 			}
+		}
+		if err := validateGroups(s, nodes); err != nil {
+			return err
 		}
 		if err := validateAnimations(s, nodes); err != nil {
 			return err

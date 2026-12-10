@@ -1,0 +1,3 @@
+#notification.visible{display:flex;align-items:center;gap:14px;max-width:min(680px,calc(100vw - 32px));white-space:normal}
+#notification>span{min-width:0;overflow-wrap:anywhere}
+#notification button{flex-shrink:0;color:inherit;border-color:currentColor;background:transparent;padding:6px 12px}

@@ -4,7 +4,7 @@
 
 目标是以 Go 为后端、HTML/CSS/TypeScript 为前端，构建跨平台桌面 Harness 平台：通过模块 Skills 完成需求拆解、模板分析、LLM/生图调用、网页 PPT 生成与编辑、可编辑 PPTX 导出和本地保存。
 
-当前已有可运行 Windows 开发版，含 Go 应用用例、TypeScript 编辑器、持久 Harness、模块 Skills、动画设计、模板分析复用和 HTML/PPTX 导出。运行说明见 [运行与验收](docs/19-running-and-testing.md)。真实 AI、HTML 视觉、原生 PPTX 视觉和 Office 编辑分别验收，整体工作仍在进行；macOS/Linux 尚未独立验证。文档 v0.2 与 Scene 0.2.0 分别管理；Scene 继续读取无动画的0.1.0，线框、样例或目录不作为验收完成的证据。
+当前已有可运行 Windows 开发版，含 Go 应用用例、TypeScript 编辑器、持久 Harness、模块 Skills、动画设计、模板分析复用和 HTML/PPTX 导出。运行说明见 [运行与验收](docs/19-running-and-testing.md)。真实 AI、HTML 视觉、原生 PPTX 视觉和 Office 编辑分别验收，整体工作仍在进行；macOS/Linux 尚未独立验证。文档 v0.2 与 Scene 0.3.0 分别管理；Scene 继续读取0.2.0与无动画的0.1.0，线框、样例或目录不作为验收完成的证据。
 
 ## 阅读入口与需求依据
 

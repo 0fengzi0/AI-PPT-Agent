@@ -521,3 +521,8 @@ func (s *Store) GetSetting(key string, target any) error {
 	}
 	return json.Unmarshal(b, target)
 }
+
+func (s *Store) DeleteSetting(key string) error {
+	_, err := s.Catalog.Exec("DELETE FROM settings WHERE key=?", key)
+	return err
+}

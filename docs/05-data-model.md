@@ -4,9 +4,11 @@
 
 `Deck Scene` 保存尺寸、主题、页面顺序、节点、内容来源、素材引用和修订号。它既不是整页截图，也不是一段任意 HTML。机器可读最小契约见 [deck.schema.json](../schemas/deck.schema.json)，三页例子见 [minimal.deck.json](../examples/decks/minimal.deck.json)。
 
-v0.1 支持节点：`text`、`shape`、`image`、`table`、`chart`。分组、富文本、连接线绑定、渐变和自由曲线在后续小版本扩展；不能把尚未进入 Schema 的字段直接视为可导出能力。
+v0.1 支持节点：`text`、`shape`、`image`、`table`、`chart`。富文本、连接线绑定、渐变和自由曲线在后续小版本扩展；不能把尚未进入 Schema 的字段直接视为可导出能力。
 
-Scene 0.2.0 延续这些节点，新增页面级可选 `animations` 和 `transition`。效果通过 `nodeId` 指向本页原生节点，参数只允许预设、触发枚举和整数毫秒；目标、阶段和重叠由领域校验补充。完整字段与命令见[动画设计](23-animation-design.md)，可运行数据见[动画示例](../examples/decks/animated.deck.json)。无动画的0.1.0仍可读取，首次编辑或替换快照生成0.2.0新修订，不改写历史。
+Scene 0.2.0 延续这些节点，新增页面级可选 `animations` 和 `transition`。效果通过 `nodeId` 指向本页原生节点，参数只允许预设、触发枚举和整数毫秒；目标、阶段和重叠由领域校验补充。完整字段与命令见[动画设计](23-animation-design.md)，可运行数据见[动画示例](../examples/decks/animated.deck.json)。无动画的0.1.0仍可读取，首次编辑或替换快照生成当前契约版本的新修订，不改写历史。
+
+Scene 0.3.0 新增页面级可选 `groups:[{id,nodeIds}]`，保留五种原生节点及绝对逻辑坐标。每组至少两个本页节点，成员不重复、不跨组、不嵌套，图层必须连续；语义校验拒绝悬空引用。成组将成员按原相对顺序移到原最前成员所在位置；删除成员后不足两个自动解组。继续读取0.1.0/0.2.0，旧版本禁止附带 groups，旧历史不改写。[组合示例](../examples/decks/grouped.deck.json)覆盖兼容字段。
 
 节点有稳定 `id`、语义 `role`、逻辑坐标 `box`、`z` 和可选 `sourceRefs`。同页 ID 唯一，页面 ID 全篇唯一；JSON Schema 之外的语义校验器负责引用、唯一性、数据长度、越界和角色约束。
 

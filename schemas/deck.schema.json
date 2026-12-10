@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "AI PPT Agent Deck Scene v0.2",
+  "title": "AI PPT Agent Deck Scene v0.3",
   "description": "Design-stage exchange contract. Geometry, IDs, assets and data consistency also require semantic validation.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "id", "revision", "title", "canvas", "theme", "frame", "assets", "slides"],
   "properties": {
-    "schemaVersion": {"enum": ["0.1.0", "0.2.0"]},
+    "schemaVersion": {"enum": ["0.1.0", "0.2.0", "0.3.0"]},
     "id": {"$ref": "#/$defs/id"},
     "revision": {"type": "integer", "minimum": 1},
     "title": {"type": "string", "minLength": 1},
@@ -16,7 +16,10 @@
     "assets": {"type": "array", "items": {"$ref": "#/$defs/asset"}},
     "slides": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/slide"}}
   },
-  "allOf": [{"if": {"properties": {"schemaVersion": {"const": "0.1.0"}}}, "then": {"properties": {"slides": {"items": {"not": {"anyOf": [{"required": ["animations"]}, {"required": ["transition"]}]}}}}}}],
+  "allOf": [
+    {"if": {"properties": {"schemaVersion": {"const": "0.1.0"}}}, "then": {"properties": {"slides": {"items": {"not": {"anyOf": [{"required": ["animations"]}, {"required": ["transition"]}]}}}}}},
+    {"if": {"properties": {"schemaVersion": {"enum": ["0.1.0", "0.2.0"]}}}, "then": {"properties": {"slides": {"items": {"not": {"required": ["groups"]}}}}}}
+  ],
   "$defs": {
     "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"},
     "color": {"type": "string", "pattern": "^#[A-Fa-f0-9]{6}$"},
@@ -93,9 +96,18 @@
         "referenceImageAssetId": {"$ref": "#/$defs/id"},
         "referenceRegion": {"$ref": "#/$defs/box"},
         "notes": {"type": "array", "items": {"type": "string"}},
+        "groups": {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/nodeGroup"}},
         "animations": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/animation"}},
         "transition": {"$ref": "#/$defs/transition"},
         "nodes": {"type": "array", "items": {"$ref": "#/$defs/node"}}
+      }
+    },
+    "nodeGroup": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "nodeIds"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "nodeIds": {"type": "array", "minItems": 2, "maxItems": 2000, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}
       }
     },
     "animation": {

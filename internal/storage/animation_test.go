@@ -29,7 +29,7 @@ func TestAnimationSaveRestartUndoRedo(t *testing.T) {
 	}
 	defer s.Close()
 	got, err := s.Snapshot(p.ID, 0)
-	if err != nil || got.SchemaVersion != "0.2.0" || len(got.Slides[0].Animations) != 1 || got.Slides[0].Transition == nil {
+	if err != nil || got.SchemaVersion != domain.SceneVersion || len(got.Slides[0].Animations) != 1 || got.Slides[0].Transition == nil {
 		t.Fatal("animation lost on restart", err)
 	}
 	undo, err := s.Restore(p.ID, 0, "undo")

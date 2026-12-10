@@ -12,6 +12,7 @@ import (
 )
 
 type Limits struct {
+	MaxRetries        *int    `json:"maxRetries,omitempty"`
 	RequestsUnlimited bool    `json:"requestsUnlimited,omitempty"`
 	ImagesUnlimited   bool    `json:"imagesUnlimited,omitempty"`
 	Requests          int     `json:"maxRequests"`
@@ -34,39 +35,57 @@ type Step struct {
 	Output     json.RawMessage `json:"output,omitempty"`
 	Error      string          `json:"error,omitempty"`
 	CacheHit   bool            `json:"cacheHit"`
+	Image      bool            `json:"image,omitempty"`
 }
 type Task struct {
-	ID           string          `json:"id"`
-	ProjectID    string          `json:"projectId"`
-	Kind         string          `json:"kind"`
-	Status       string          `json:"status"`
-	Input        json.RawMessage `json:"input"`
-	Output       json.RawMessage `json:"output,omitempty"`
-	Steps        []Step          `json:"steps"`
-	Limits       Limits          `json:"limits"`
-	Requests     int             `json:"requests"`
-	Images       int             `json:"images"`
-	EstimatedUSD float64         `json:"estimatedUSD"`
-	CostBasis    string          `json:"costBasis"`
-	Error        string          `json:"error,omitempty"`
-	CreatedAt    string          `json:"createdAt"`
-	UpdatedAt    string          `json:"updatedAt"`
+	ID                    string          `json:"id"`
+	ProjectID             string          `json:"projectId"`
+	Kind                  string          `json:"kind"`
+	Status                string          `json:"status"`
+	Input                 json.RawMessage `json:"input"`
+	Output                json.RawMessage `json:"output,omitempty"`
+	Steps                 []Step          `json:"steps"`
+	Limits                Limits          `json:"limits"`
+	Requests              int             `json:"requests"`
+	Images                int             `json:"images"`
+	EstimatedUSD          float64         `json:"estimatedUSD"`
+	CostBasis             string          `json:"costBasis"`
+	RetryCount            int             `json:"retryCount"`
+	RetryConfirmedUnknown bool            `json:"retryConfirmedUnknown,omitempty"`
+	RetryAllowance        *RetryWork      `json:"retryAllowance,omitempty"`
+	Error                 string          `json:"error,omitempty"`
+	CreatedAt             string          `json:"createdAt"`
+	UpdatedAt             string          `json:"updatedAt"`
 }
 type Handler func(context.Context, *Execution) (any, error)
+
+const DefaultMaxRetries = 3
+const MaxTaskRetries = 10
+
+// RetryWork describes the maximum calls needed by unfinished workflow steps,
+// including their existing bounded output-repair path. It never resets usage.
+type RetryWork struct {
+	Requests int `json:"requests"`
+	Images   int `json:"images"`
+}
+
 type Runner struct {
-	mu        sync.Mutex
-	db        *sql.DB
-	handlers  map[string]Handler
-	active    map[string]context.CancelFunc
-	wg        sync.WaitGroup
-	closed    bool
-	slots     chan struct{}
-	authorize func(string, string, any) error
+	mu           sync.Mutex
+	db           *sql.DB
+	handlers     map[string]Handler
+	active       map[string]context.CancelFunc
+	wg           sync.WaitGroup
+	closed       bool
+	slots        chan struct{}
+	authorize    func(string, string, any) error
+	retryPlanner func(Task) (RetryWork, error)
 }
 type Execution struct {
 	runner            *Runner
 	Task              Task
 	AllowUnknownRetry bool
+	confirmedUnknown  map[string]bool
+	retryRemaining    *RetryWork
 }
 
 func New(db *sql.DB) (*Runner, error) {
@@ -96,6 +115,7 @@ func New(db *sql.DB) (*Runner, error) {
 }
 func (r *Runner) Register(kind string, h Handler)                         { r.handlers[kind] = h }
 func (r *Runner) SetAuthorizer(authorize func(string, string, any) error) { r.authorize = authorize }
+func (r *Runner) SetRetryPlanner(plan func(Task) (RetryWork, error))      { r.retryPlanner = plan }
 func (r *Runner) save(t Task, event string) error {
 	t.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	b, e := json.Marshal(t)
@@ -153,6 +173,9 @@ func (r *Runner) List(project string) ([]Task, error) {
 	return out, rows.Err()
 }
 func (limits Limits) validate() error {
+	if limits.MaxRetries != nil && (*limits.MaxRetries < 0 || *limits.MaxRetries > MaxTaskRetries) {
+		return fmt.Errorf("RETRY_INVALID: 可重试次数须为0至%d的整数", MaxTaskRetries)
+	}
 	if (!limits.RequestsUnlimited && (limits.Requests < 1 || limits.Requests > 500)) || limits.Requests < 0 || limits.Images < 0 || (!limits.ImagesUnlimited && limits.Images > 200) || limits.EstimateUSD < 0 || limits.TextUSD < 0 || limits.ImageUSD < 0 {
 		return fmt.Errorf("BUDGET_INVALID")
 	}
@@ -160,6 +183,13 @@ func (limits Limits) validate() error {
 		return fmt.Errorf("BUDGET_PRICE_REQUIRED: 金额限额需要填写自有服务的调用估价")
 	}
 	return nil
+}
+
+func (limits Limits) RetryLimit() int {
+	if limits.MaxRetries == nil {
+		return DefaultMaxRetries
+	}
+	return *limits.MaxRetries
 }
 
 // UpdateLimits changes only a stopped task. Counts, checkpoints and the audit
@@ -185,6 +215,12 @@ func (r *Runner) UpdateLimits(id string, limits Limits) (Task, error) {
 	}
 	if (!limits.RequestsUnlimited && limits.Requests < t.Requests) || (!limits.ImagesUnlimited && limits.Images < t.Images) || (limits.EstimateUSD > 0 && limits.EstimateUSD < t.EstimatedUSD) {
 		return t, fmt.Errorf("BUDGET_BELOW_USAGE: 新上限不能低于已使用量")
+	}
+	if limits.MaxRetries == nil {
+		limits.MaxRetries = t.Limits.MaxRetries
+	}
+	if limits.RetryLimit() < t.RetryCount {
+		return t, fmt.Errorf("RETRY_BELOW_USAGE: 可重试次数不能低于已重试次数")
 	}
 	t.Limits = limits
 	if limits.TextUSD > 0 || limits.ImageUSD > 0 {
@@ -221,7 +257,7 @@ func (r *Runner) Start(project, kind string, input any, limits Limits) (Task, er
 	r.launch(t, false)
 	return t, nil
 }
-func (r *Runner) launch(t Task, allowUnknown bool) {
+func (r *Runner) launch(t Task, allowUnknown bool, retryWork ...RetryWork) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r.active[t.ID] = cancel
 	r.wg.Add(1)
@@ -240,7 +276,18 @@ func (r *Runner) launch(t Task, allowUnknown bool) {
 		if e := r.save(t, "run.started"); e != nil {
 			return
 		}
-		x := &Execution{runner: r, Task: t, AllowUnknownRetry: allowUnknown}
+		x := &Execution{runner: r, Task: t, AllowUnknownRetry: allowUnknown, confirmedUnknown: map[string]bool{}}
+		if len(retryWork) > 0 {
+			work := retryWork[0]
+			x.retryRemaining = &work
+		}
+		if allowUnknown {
+			for _, step := range t.Steps {
+				if step.Status == "outcome_unknown" {
+					x.confirmedUnknown[step.ID] = true
+				}
+			}
+		}
 		out, e := r.handlers[t.Kind](ctx, x)
 		if e != nil {
 			x.Task.Error = e.Error()
@@ -285,6 +332,93 @@ func (r *Runner) Resume(id string, confirmUnknown bool) (Task, error) {
 		return t, e
 	}
 	r.launch(t, confirmUnknown)
+	return t, nil
+}
+
+// Retry starts one explicitly requested retry round. Validate every rejection
+// before saving allowance/count changes, then record and launch under one lock.
+// Resume and UpdateLimits remain available to older clients.
+func (r *Runner) Retry(id string, confirmUnknown bool, maxRetries *int, expectedRetryCount ...int) (Task, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return Task{}, fmt.Errorf("RUNNER_CLOSED")
+	}
+	if r.active[id] != nil {
+		return Task{}, fmt.Errorf("RUN_ACTIVE")
+	}
+	t, err := r.Get(id)
+	if err != nil {
+		return t, err
+	}
+	if t.Status == "succeeded" {
+		return t, fmt.Errorf("RUN_ALREADY_COMPLETE")
+	}
+	if t.Status == "running" || t.Status == "queued" {
+		return t, fmt.Errorf("RUN_ACTIVE")
+	}
+	if t.Status != "failed" && t.Status != "cancelled" && t.Status != "interrupted" {
+		return t, fmt.Errorf("RUN_NOT_RETRYABLE")
+	}
+	if len(expectedRetryCount) > 0 && expectedRetryCount[0] != t.RetryCount {
+		return t, fmt.Errorf("RETRY_CONFLICT: 任务已重试，请刷新后查看最新进度")
+	}
+	retryLimit := t.Limits.RetryLimit()
+	if maxRetries != nil {
+		if *maxRetries < 0 || *maxRetries > MaxTaskRetries {
+			return t, fmt.Errorf("RETRY_INVALID: 可重试次数须为0至%d的整数", MaxTaskRetries)
+		}
+		retryLimit = *maxRetries
+	}
+	unknown := false
+	for _, step := range t.Steps {
+		if step.Status == "outcome_unknown" {
+			unknown = true
+		}
+	}
+	if unknown && !confirmUnknown {
+		return t, fmt.Errorf("OUTCOME_UNKNOWN: 上次请求可能已完成，需明确确认可能重复计费后再重试")
+	}
+	if t.RetryCount >= retryLimit {
+		return t, fmt.Errorf("RETRY_EXHAUSTED: 已用完本任务的%d次重试，请检查任务设置", retryLimit)
+	}
+	if r.handlers[t.Kind] == nil {
+		return t, fmt.Errorf("WORKFLOW_NOT_FOUND")
+	}
+	// Fallback for legacy/custom workflows: grant at most one original finite
+	// allowance. Application workflows provide a precise unfinished-step plan.
+	work := RetryWork{Requests: max(1, min(500, t.Limits.Requests))}
+	work.Images = min(work.Requests, min(200, t.Limits.Images))
+	// Older unlimited-image tasks may have no numeric image allowance.
+	for _, step := range t.Steps {
+		if step.Status != "succeeded" && (step.Image || strings.HasPrefix(step.Kind, "image")) {
+			work.Images = max(work.Images, 1)
+		}
+	}
+	if r.retryPlanner != nil {
+		work, err = r.retryPlanner(t)
+		if err != nil {
+			return t, err
+		}
+	}
+	if work.Requests < 0 || work.Requests > 500 || work.Images < 0 || work.Images > 200 || work.Images > work.Requests {
+		return t, fmt.Errorf("RETRY_WORK_INVALID")
+	}
+	t.Limits.Requests = max(t.Limits.Requests, t.Requests+work.Requests)
+	t.Limits.Images = max(t.Limits.Images, t.Images+work.Images)
+	t.Limits.MaxRetries = &retryLimit
+	if t.Limits.EstimateUSD > 0 {
+		remainingUSD := float64(work.Requests-work.Images)*t.Limits.TextUSD + float64(work.Images)*t.Limits.ImageUSD
+		t.Limits.EstimateUSD = max(t.Limits.EstimateUSD, t.EstimatedUSD+remainingUSD)
+	}
+	t.RetryCount++
+	t.RetryConfirmedUnknown = unknown && confirmUnknown
+	t.RetryAllowance = &work
+	t.Status, t.Error = "queued", ""
+	if err = r.save(t, "run.retry_requested"); err != nil {
+		return t, err
+	}
+	r.launch(t, unknown && confirmUnknown, work)
 	return t, nil
 }
 func (r *Runner) Cancel(id string) error {
@@ -356,8 +490,13 @@ func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash strin
 				_ = x.runner.save(x.Task, "step.cache_hit")
 				return s.Output, nil
 			}
-			if s.Status == "outcome_unknown" && !x.AllowUnknownRetry {
-				return nil, fmt.Errorf("OUTCOME_UNKNOWN")
+			if s.Status == "outcome_unknown" {
+				if !x.confirmedUnknown[id] {
+					return nil, fmt.Errorf("OUTCOME_UNKNOWN")
+				}
+				// Confirmation only covers this previously unknown attempt. A new
+				// ambiguous result must stop and ask again, even within one round.
+				delete(x.confirmedUnknown, id)
 			}
 			attempt = s.Attempt + 1
 			break
@@ -368,6 +507,11 @@ func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash strin
 			return nil, e
 		}
 	}
+	// Explicit unlimited flags remain intact. A manual retry round still has
+	// a separate finite allowance, including for older/custom handlers.
+	if x.retryRemaining != nil && (x.retryRemaining.Requests <= 0 || (image && x.retryRemaining.Images <= 0)) {
+		return nil, fmt.Errorf("RETRY_WORK_EXHAUSTED: 本轮未完成步骤的重试额度已用完")
+	}
 	price := x.Task.Limits.TextUSD
 	if image {
 		price = x.Task.Limits.ImageUSD
@@ -376,11 +520,17 @@ func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash strin
 		return nil, fmt.Errorf("BUDGET_EXCEEDED: 已达到请求数、图片数或估算金额上限")
 	}
 	x.Task.Requests++
+	if x.retryRemaining != nil {
+		x.retryRemaining.Requests--
+		if image {
+			x.retryRemaining.Images--
+		}
+	}
 	if image {
 		x.Task.Images++
 	}
 	x.Task.EstimatedUSD += price
-	s := Step{ID: id, Kind: kind, Tool: tool, Status: "running", InputHash: hash, Skills: skills, Attempt: attempt, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), LeaseUntil: time.Now().Add(35 * time.Minute).UTC().Format(time.RFC3339Nano)}
+	s := Step{ID: id, Kind: kind, Tool: tool, Status: "running", InputHash: hash, Skills: skills, Attempt: attempt, Image: image, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), LeaseUntil: time.Now().Add(35 * time.Minute).UTC().Format(time.RFC3339Nano)}
 	if index < 0 {
 		x.Task.Steps = append(x.Task.Steps, s)
 		index = len(x.Task.Steps) - 1
