@@ -1,11 +1,13 @@
 package skills
 
 import (
+	"ai-ppt-agent/schemas"
 	"ai-ppt-agent/skillpacks"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"path"
 	"strings"
 	"sync"
@@ -31,6 +33,7 @@ type Skill struct {
 	RequiredCapabilities []string `json:"requiredCapabilities"`
 	AllowedTools         []string `json:"allowedTools"`
 	Digest               string   `json:"digest"`
+	ContractDigest       string   `json:"contractDigest"`
 	Instructions         string   `json:"instructions,omitempty"`
 }
 
@@ -40,6 +43,7 @@ type Registry struct {
 	mu       sync.RWMutex
 	original map[string]string
 	store    InstructionStore
+	accepted map[string]bool
 }
 
 var allowedTools = map[string]bool{
@@ -83,12 +87,17 @@ func frontMatter(body string) map[string]string {
 }
 
 func schemaPathAllowed(ref string) bool {
-	clean := path.Clean(ref)
-	return ref != "" && clean == ref && !path.IsAbs(ref) && !strings.HasPrefix(clean, "..")
+	resource, fragment, hasFragment := strings.Cut(ref, "#")
+	return strings.HasPrefix(resource, "schemas/") && path.Clean(resource) == resource && path.Ext(resource) == ".json" &&
+		!strings.ContainsAny(resource, ":\\?%") && (!hasFragment || strings.HasPrefix(fragment, "/"))
 }
 
 func New() (*Registry, error) {
-	b, err := skillpacks.Files.ReadFile("manifest.json")
+	return newRegistry(skillpacks.Files, schemas.DeckJSON)
+}
+
+func newRegistry(files fs.FS, deckSchema []byte) (*Registry, error) {
+	b, err := fs.ReadFile(files, "manifest.json")
 	if err != nil {
 		return nil, err
 	}
@@ -98,10 +107,15 @@ func New() (*Registry, error) {
 	}
 	seen := map[string]bool{}
 	compiled := map[string]*jsonschema.Schema{}
+	contracts, err := loadContracts(files, deckSchema)
+	if err != nil {
+		return nil, err
+	}
 	for i := range list {
 		s := &list[i]
 		s.Builtin = true
-		if seen[s.ID] || s.ID == "" || s.Version == "" || s.Name == "" || s.Description == "" || s.Module == "" || s.Summary == "" || !schemaPathAllowed(s.InputSchema) || !schemaPathAllowed(s.OutputSchema) {
+		s.Customized = false
+		if seen[s.ID] || s.ID == "" || path.Base(s.ID) != s.ID || strings.ContainsAny(s.ID, ":\\?#") || s.Version == "" || s.Name == "" || s.Description == "" || s.Module == "" || s.Summary == "" || s.Input == "" || s.Output == "" || !schemaPathAllowed(s.InputSchema) || !schemaPathAllowed(s.OutputSchema) {
 			return nil, fmt.Errorf("SKILL_INVALID: metadata incomplete for %s", s.ID)
 		}
 		if err = validateList(s.RequiredCapabilities, allowedCapabilities, "SKILL_CAPABILITY_INVALID"); err != nil {
@@ -110,8 +124,14 @@ func New() (*Registry, error) {
 		if err = validateList(s.AllowedTools, allowedTools, "SKILL_TOOL_DENIED"); err != nil {
 			return nil, fmt.Errorf("%s: %s", err, s.ID)
 		}
+		if err = validateList(s.Capabilities, allowedCapabilities, "SKILL_CAPABILITY_INVALID"); err != nil {
+			return nil, fmt.Errorf("%s: %s", err, s.ID)
+		}
+		if err = validateList(s.Tools, allowedTools, "SKILL_TOOL_DENIED"); err != nil {
+			return nil, fmt.Errorf("%s: %s", err, s.ID)
+		}
 		seen[s.ID] = true
-		body, err := skillpacks.Files.ReadFile(s.ID + "/SKILL.md")
+		body, err := fs.ReadFile(files, s.ID+"/SKILL.md")
 		if err != nil {
 			return nil, err
 		}
@@ -126,30 +146,29 @@ func New() (*Registry, error) {
 			if _, ok := compiled[ref]; ok {
 				continue
 			}
-			contract, err := skillpacks.Files.ReadFile(ref)
+			sch, err := contracts.compile(ref)
 			if err != nil {
-				return nil, fmt.Errorf("SKILL_SCHEMA_NOT_FOUND: %s", ref)
-			}
-			document, err := jsonschema.UnmarshalJSON(strings.NewReader(string(contract)))
-			if err != nil {
-				return nil, fmt.Errorf("SKILL_SCHEMA_INVALID: %s", ref)
-			}
-			compiler := jsonschema.NewCompiler()
-			if err = compiler.AddResource(ref, document); err != nil {
-				return nil, fmt.Errorf("SKILL_SCHEMA_INVALID: %s", ref)
-			}
-			sch, err := compiler.Compile(ref)
-			if err != nil {
-				return nil, fmt.Errorf("SKILL_SCHEMA_INVALID: %s", ref)
+				return nil, err
 			}
 			compiled[ref] = sch
+		}
+		s.ContractDigest, err = contracts.digest(*s)
+		if err != nil {
+			return nil, err
+		}
+	}
+	// Compatibility entry points are strict unions of the actual step contracts.
+	for _, ref := range []string{"schemas/skill-input.v0.2.0.schema.json", "schemas/skill-output.v0.2.0.schema.json"} {
+		compiled[ref], err = contracts.compile(ref)
+		if err != nil {
+			return nil, err
 		}
 	}
 	original := make(map[string]string, len(list))
 	for _, skill := range list {
 		original[skill.ID] = skill.Instructions
 	}
-	return &Registry{list: list, schemas: compiled, original: original}, nil
+	return &Registry{list: list, schemas: compiled, original: original, accepted: map[string]bool{}}, nil
 }
 
 func (r *Registry) List() []Skill {
@@ -197,8 +216,13 @@ func (r *Registry) Prompt(ids ...string) (string, []Skill, error) {
 
 // AuthorizeStep is the single application boundary for skill capabilities and tools.
 func (r *Registry) AuthorizeStep(kind, tool string, refs any) error {
-	list, ok := refs.([]Skill)
-	if !ok || len(list) == 0 || tool == "" {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	list, err := r.bindingsLocked(refs, false)
+	if err != nil {
+		return err
+	}
+	if tool == "" {
 		return fmt.Errorf("SKILL_BINDING_INVALID")
 	}
 	allowedForKind := map[string]map[string]bool{

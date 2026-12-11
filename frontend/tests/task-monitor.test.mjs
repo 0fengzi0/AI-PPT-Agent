@@ -30,3 +30,9 @@ test('completion and failure notices describe the next useful action',()=>{
  assert.deepEqual(taskOutcome(task('done','succeeded')),{message:'参考图生成已完成',error:false,action:'查看结果'});
  assert.deepEqual(taskOutcome(task('failed','failed')),{message:'参考图生成未完成，可重试未完成步骤',error:true,action:'查看任务'});
 });
+
+test('review task notifications identify AI current-page review',()=>{
+ const review={...task('review','succeeded'),kind:'review'};
+ assert.deepEqual(taskOutcome(review),{message:'AI 当前页质检已完成',error:false,action:'查看结果'});
+ assert.deepEqual(taskOutcome({...review,status:'failed'}),{message:'AI 当前页质检未完成，可重试未完成步骤',error:true,action:'查看任务'});
+});

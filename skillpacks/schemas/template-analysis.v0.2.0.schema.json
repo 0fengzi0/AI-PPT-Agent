@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/template-analysis.v0.2.0.schema.json",
+  "title": "template-analysis step contract v0.2.0",
+  "description": "Business input and successful callback output. Partial checkpoints are not final output.",
+  "$defs": {
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "referenceAssetId",
+        "canvas"
+      ],
+      "properties": {
+        "source": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/source"
+        },
+        "referenceAssetId": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "canvas": {
+          "$ref": "deck.schema.json#/$defs/canvas"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "theme",
+        "layout",
+        "usage"
+      ],
+      "properties": {
+        "theme": {
+          "$ref": "deck.schema.json#/$defs/theme"
+        },
+        "layout": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/layout"
+        },
+        "usage": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/usage"
+        }
+      }
+    }
+  }
+}

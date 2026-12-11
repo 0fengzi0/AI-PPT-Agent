@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/annotated-editing.v0.2.0.schema.json",
+  "title": "annotated-editing step contract v0.2.0",
+  "description": "Business input and successful callback output. Partial checkpoints are not final output.",
+  "$defs": {
+    "input": {
+      "$ref": "common.v0.2.0.schema.json#/$defs/editInput"
+    },
+    "output": {
+      "$ref": "common.v0.2.0.schema.json#/$defs/candidate"
+    }
+  }
+}

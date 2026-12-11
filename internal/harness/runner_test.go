@@ -236,6 +236,56 @@ func TestStepStoresExplicitTool(t *testing.T) {
 	}
 }
 
+func TestContractInputIsValidatedBeforeChargingAndOutputBeforeCheckpoint(t *testing.T) {
+	store, _ := storage.New(t.TempDir())
+	defer store.Close()
+	r, _ := New(store.Catalog)
+	defer r.Close()
+	allowInput := false
+	allowOutput := false
+	r.SetContractValidator(func(_ any, direction string, raw []byte) error {
+		if direction == "input" && allowInput && string(raw) == "{\"ok\":true}" {
+			return nil
+		}
+		if direction == "output" && allowOutput && string(raw) == "{\"valid\":true}" {
+			return nil
+		}
+		return fmt.Errorf("CONTRACT_REJECTED")
+	})
+	calls := 0
+	r.Register("probe", func(ctx context.Context, x *Execution) (any, error) {
+		_, err := x.StepWithContract(ctx, "remote", "llm.text", "GenerateText", "stable-input", "skill-contract-v1", false, map[string]bool{"ok": true}, func(context.Context) (any, error) {
+			calls++
+			return map[string]bool{"valid": true}, nil
+		})
+		return true, err
+	})
+	task, err := r.Start("project", "probe", nil, Limits{Requests: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task = wait(t, r, task.ID)
+	if task.Status != "failed" || calls != 0 || task.Requests != 0 || len(task.Steps) != 0 {
+		t.Fatalf("invalid input reached provider or budget: %+v calls=%d", task, calls)
+	}
+	allowInput = true
+	if _, err = r.Retry(task.ID, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	task = wait(t, r, task.ID)
+	if task.Status != "failed" || calls != 1 || task.Requests != 1 || len(task.Steps) != 1 || task.Steps[0].Status != "failed" || string(task.Steps[0].Output) != "{\"valid\":true}" {
+		t.Fatalf("invalid output was not retained as failed evidence: %+v calls=%d", task, calls)
+	}
+	allowOutput = true
+	if _, err = r.Retry(task.ID, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	task = wait(t, r, task.ID)
+	if task.Status != "succeeded" || calls != 2 || task.Steps[0].Status != "succeeded" || task.Steps[0].Attempt != 2 {
+		t.Fatalf("failed invalid output was reused: %+v calls=%d", task, calls)
+	}
+}
+
 func TestRetryLimitIsCumulativeAndEnforced(t *testing.T) {
 	store, err := storage.New(t.TempDir())
 	if err != nil {

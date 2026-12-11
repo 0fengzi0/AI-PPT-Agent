@@ -3,20 +3,21 @@ param(
     [string]$OutputDirectory = '.local/acceptance/selection-groups-office'
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'office-session.ps1')
 $sourcePath = (Resolve-Path -LiteralPath $InputPptx).Path
 $reviewPath = [IO.Path]::GetFullPath($OutputDirectory)
 [IO.Directory]::CreateDirectory($reviewPath) | Out-Null
 $nativeApp = $null
 $presentation = $null
 $reopened = $null
-$ownsApplication = $false
-$report = [ordered]@{input=$sourcePath;officeVersion='';processPath='';opened=$false;nativeGroup=$false;children=0;textEdited=$false;tableEdited=$false;groupMoved=$false;reopened=$false;ungrouped=$false;render='';nativeVisual='unchecked';error=$null}
+$session = $null
+$report = [ordered]@{input=$sourcePath;application=$null;officeVersion='';processPath='';opened=$false;nativeGroup=$false;children=0;textEdited=$false;tableEdited=$false;groupMoved=$false;reopened=$false;ungrouped=$false;render='';nativeVisual='unchecked';cleanup='not-started';error=$null}
 try {
-    if (Get-Process -Name POWERPNT,wpp -ErrorAction SilentlyContinue) { throw 'Native group test needs an isolated presentation application; existing presentation windows are left untouched.' }
-    $nativeApp = New-Object -ComObject PowerPoint.Application
-    $ownsApplication = $true
+    $session = New-IsolatedPresentationSession
+    $nativeApp = $session.Application
+    $report.application = $session.Identity
     $report.officeVersion = $nativeApp.Version
-    $report.processPath = (Get-Process -Name POWERPNT,wpp -ErrorAction SilentlyContinue | Select-Object -First 1).Path
+    $report.processPath = $session.Identity.processPath
     $presentation = $nativeApp.Presentations.Open($sourcePath,0,0,0)
     $report.opened = $true
     $slide = $presentation.Slides.Item(1)
@@ -64,9 +65,9 @@ try {
     if (-not $report.ungrouped) { throw 'Native ungroup did not recover all children.' }
 } catch { $report.error=$_.Exception.Message }
 finally {
-    if ($null -ne $reopened) { $reopened.Close() }
-    if ($null -ne $presentation) { $presentation.Close() }
-    if ($ownsApplication -and $null -ne $nativeApp) { $nativeApp.Quit();[Runtime.InteropServices.Marshal]::FinalReleaseComObject($nativeApp) | Out-Null }
+    if ($null -ne $reopened) { try { $reopened.Close() } catch {} }
+    if ($null -ne $presentation) { try { $presentation.Close() } catch {} }
+    $report.cleanup = Close-IsolatedPresentationSession $session
     $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $reviewPath 'office-report.json') -Encoding utf8
 }
 $report | ConvertTo-Json -Depth 8

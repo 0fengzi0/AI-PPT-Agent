@@ -1,0 +1,1038 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/common.v0.2.0.schema.json",
+  "title": "Shared runtime skill step contracts v0.2.0",
+  "$defs": {
+    "digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputTokens",
+        "outputTokens"
+      ],
+      "properties": {
+        "inputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outputTokens": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "points",
+        "design"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "design": {
+          "type": "string"
+        }
+      }
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slideIds",
+        "nodeIds",
+        "wholeDeck"
+      ],
+      "properties": {
+        "slideIds": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "deck.schema.json#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nodeIds": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "deck.schema.json#/$defs/id"
+              },
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "wholeDeck": {
+          "type": "boolean"
+        }
+      }
+    },
+    "annotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slideId",
+        "baseRevision",
+        "type",
+        "geometry",
+        "nodeIds",
+        "comment",
+        "screenshotHash"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "slideId": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "type": {
+          "enum": [
+            "rect",
+            "circle",
+            "arrow",
+            "text"
+          ]
+        },
+        "geometry": {
+          "$ref": "deck.schema.json#/$defs/box"
+        },
+        "nodeIds": {
+          "type": "array",
+          "items": {
+            "$ref": "deck.schema.json#/$defs/id"
+          },
+          "uniqueItems": true,
+          "maxItems": 100
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "screenshotHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "audience",
+        "theme",
+        "pages"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audience": {
+          "type": "string"
+        },
+        "theme": {
+          "$ref": "deck.schema.json#/$defs/theme"
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v0.2.0.schema.json#/$defs/page"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "filename",
+        "sha256",
+        "pages",
+        "warnings"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "pptx",
+            "pdf",
+            "image"
+          ]
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "pages": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "uniqueItems": true
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warnings": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "stylePatch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "fontFamily": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fontSizePt": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "color": {
+          "$ref": "deck.schema.json#/$defs/color"
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "italic": {
+          "type": "boolean"
+        },
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "verticalAlign": {
+          "enum": [
+            "top",
+            "middle",
+            "bottom"
+          ]
+        },
+        "paddingPx": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 4,
+          "maxItems": 4
+        },
+        "lineHeight": {
+          "type": "number",
+          "minimum": 1
+        },
+        "textColor": {
+          "$ref": "deck.schema.json#/$defs/color"
+        },
+        "headerFill": {
+          "$ref": "deck.schema.json#/$defs/color"
+        },
+        "bodyFill": {
+          "$ref": "deck.schema.json#/$defs/color"
+        },
+        "borderColor": {
+          "$ref": "deck.schema.json#/$defs/color"
+        },
+        "cellPaddingPx": {
+          "type": "number",
+          "minimum": 0
+        },
+        "showLegend": {
+          "type": "boolean"
+        }
+      },
+      "minProperties": 1
+    },
+    "command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId",
+            "text"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetText"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetNodeStyle"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "style": {
+              "$ref": "common.v0.2.0.schema.json#/$defs/stylePatch"
+            },
+            "fill": {
+              "$ref": "deck.schema.json#/$defs/color"
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "style"
+              ]
+            },
+            {
+              "required": [
+                "fill"
+              ]
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId",
+            "box"
+          ],
+          "properties": {
+            "type": {
+              "const": "MoveNode"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "box": {
+              "$ref": "deck.schema.json#/$defs/box"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId",
+            "box"
+          ],
+          "properties": {
+            "type": {
+              "const": "ResizeNode"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "box": {
+              "$ref": "deck.schema.json#/$defs/box"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId",
+            "node"
+          ],
+          "properties": {
+            "type": {
+              "const": "ReplaceNode"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "node": {
+              "$ref": "deck.schema.json#/$defs/node"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId"
+          ],
+          "properties": {
+            "type": {
+              "const": "RemoveNode"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "node"
+          ],
+          "properties": {
+            "type": {
+              "const": "InsertNode"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "node": {
+              "$ref": "deck.schema.json#/$defs/node"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "background"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetSlideBackground"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "background": {
+              "$ref": "deck.schema.json#/$defs/color"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId",
+            "rows"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetTableCells"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              },
+              "minItems": 1
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId",
+            "categories",
+            "series"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetChartData"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "categories": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "series": {
+              "$ref": "deck.schema.json#/$defs/chartNode/properties/series"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "animations"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetSlideAnimations"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "animations": {
+              "type": "array",
+              "items": {
+                "$ref": "deck.schema.json#/$defs/animation"
+              },
+              "maxItems": 100
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId",
+            "animations"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetNodeAnimations"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "animations": {
+              "type": "array",
+              "items": {
+                "$ref": "deck.schema.json#/$defs/animation"
+              },
+              "maxItems": 100
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetSlideTransition"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "transition": {
+              "anyOf": [
+                {
+                  "$ref": "deck.schema.json#/$defs/transition"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "animationCommand": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "animations"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetSlideAnimations"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "animations": {
+              "type": "array",
+              "items": {
+                "$ref": "deck.schema.json#/$defs/animation"
+              },
+              "maxItems": 100
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId",
+            "nodeId",
+            "animations"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetNodeAnimations"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "nodeId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "animations": {
+              "type": "array",
+              "items": {
+                "$ref": "deck.schema.json#/$defs/animation"
+              },
+              "maxItems": 100
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "slideId"
+          ],
+          "properties": {
+            "type": {
+              "const": "SetSlideTransition"
+            },
+            "slideId": {
+              "$ref": "deck.schema.json#/$defs/id"
+            },
+            "transition": {
+              "anyOf": [
+                {
+                  "$ref": "deck.schema.json#/$defs/transition"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseRevision",
+        "commands",
+        "scope",
+        "explanation",
+        "reviewStatus"
+      ],
+      "properties": {
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v0.2.0.schema.json#/$defs/command"
+          },
+          "minItems": 1,
+          "maxItems": 2000
+        },
+        "scope": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/scope"
+        },
+        "explanation": {
+          "type": "string"
+        },
+        "reviewStatus": {
+          "const": "unchecked"
+        }
+      }
+    },
+    "animationCandidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseRevision",
+        "commands",
+        "scope",
+        "explanation",
+        "reviewStatus"
+      ],
+      "properties": {
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "commands": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v0.2.0.schema.json#/$defs/animationCommand"
+          },
+          "minItems": 1,
+          "maxItems": 2000
+        },
+        "scope": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/scope"
+        },
+        "explanation": {
+          "type": "string"
+        },
+        "reviewStatus": {
+          "const": "unchecked"
+        }
+      }
+    },
+    "slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "box",
+        "style",
+        "maxChars"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "title",
+            "body"
+          ]
+        },
+        "box": {
+          "$ref": "deck.schema.json#/$defs/box"
+        },
+        "style": {
+          "$ref": "deck.schema.json#/$defs/textStyle"
+        },
+        "maxChars": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20000
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "background",
+        "decorations",
+        "slots"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "background": {
+          "$ref": "deck.schema.json#/$defs/color"
+        },
+        "decorations": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "allOf": [
+                  {
+                    "$ref": "deck.schema.json#/$defs/node"
+                  },
+                  {
+                    "properties": {
+                      "type": {
+                        "const": "shape"
+                      }
+                    }
+                  }
+                ]
+              },
+              "maxItems": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "slots": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v0.2.0.schema.json#/$defs/slot"
+          },
+          "minItems": 1,
+          "maxItems": 50
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version",
+        "name",
+        "canvas",
+        "theme",
+        "layouts",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "canvas": {
+          "$ref": "deck.schema.json#/$defs/canvas"
+        },
+        "theme": {
+          "$ref": "deck.schema.json#/$defs/theme"
+        },
+        "layouts": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v0.2.0.schema.json#/$defs/layout"
+          },
+          "minItems": 1,
+          "maxItems": 30
+        },
+        "source": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/source"
+        }
+      }
+    },
+    "editInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot",
+        "scope",
+        "prompt",
+        "animationOnly"
+      ],
+      "properties": {
+        "snapshot": {
+          "$ref": "deck.schema.json"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "common.v0.2.0.schema.json#/$defs/scope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "annotations": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "common.v0.2.0.schema.json#/$defs/annotation"
+              },
+              "maxItems": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "animationOnly": {
+          "type": "boolean"
+        }
+      }
+    },
+    "visualInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order",
+        "assetId",
+        "sha256",
+        "mime",
+        "widthPx",
+        "heightPx"
+      ],
+      "properties": {
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "assetId": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "mime": {
+          "enum": [
+            "image/png",
+            "image/jpeg",
+            "image/webp"
+          ]
+        },
+        "widthPx": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "heightPx": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

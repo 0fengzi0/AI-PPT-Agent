@@ -1,17 +1,18 @@
 param([Parameter(Mandatory=$true)][string]$InputPptx,[Parameter(Mandatory=$true)][string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'office-session.ps1')
 $pptxPath = (Resolve-Path -LiteralPath $InputPptx).Path
 $reviewDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 [IO.Directory]::CreateDirectory($reviewDirectory) | Out-Null
 $nativeApp = $null
 $presentation = $null
 $reopened = $null
-$ownsApplication = $false
-$report = [ordered]@{input=$pptxPath;sha256=(Get-FileHash -LiteralPath $pptxPath -Algorithm SHA256).Hash.ToLower();officeVersion='';slides=0;pages=@();opened=$false;edited=$false;reopened=$false;nativeVisual='unchecked';error=$null}
+$session = $null
+$report = [ordered]@{input=$pptxPath;sha256=(Get-FileHash -LiteralPath $pptxPath -Algorithm SHA256).Hash.ToLower();application=$null;officeVersion='';slides=0;pages=@();opened=$false;edited=$false;reopened=$false;nativeVisual='unchecked';cleanup='not-started';error=$null}
 try {
-    if (Get-Process POWERPNT -ErrorAction SilentlyContinue) { throw 'Office test requires an isolated PowerPoint instance; close existing PowerPoint windows before running this script.' }
-    $nativeApp = New-Object -ComObject PowerPoint.Application
-    $ownsApplication = $true
+    $session = New-IsolatedPresentationSession
+    $nativeApp = $session.Application
+    $report.application = $session.Identity
     $report.officeVersion = $nativeApp.Version
     $presentation = $nativeApp.Presentations.Open($pptxPath,0,0,0)
     $report.opened = $true
@@ -46,9 +47,9 @@ try {
     if (-not $report.reopened) { throw 'Saved text edit did not survive reopen' }
 } catch { $report.error=$_.Exception.Message }
 finally {
-    if ($null -ne $reopened) { $reopened.Close() }
-    if ($null -ne $presentation) { $presentation.Close() }
-    if ($ownsApplication -and $null -ne $nativeApp) { $nativeApp.Quit();[Runtime.InteropServices.Marshal]::FinalReleaseComObject($nativeApp) | Out-Null }
+    if ($null -ne $reopened) { try { $reopened.Close() } catch {} }
+    if ($null -ne $presentation) { try { $presentation.Close() } catch {} }
+    $report.cleanup = Close-IsolatedPresentationSession $session
     $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath (Join-Path $reviewDirectory 'office-report.json') -Encoding utf8
 }
 $report | ConvertTo-Json -Depth 10

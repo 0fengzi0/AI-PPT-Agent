@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 )
 
@@ -43,6 +44,7 @@ type WorkflowInput struct {
 	RecoveredAssets     []string           `json:"recoveredAssets,omitempty"`
 	SendRecoveredImages bool               `json:"sendRecoveredImages,omitempty"`
 	AnimationOnly       bool               `json:"animationOnly,omitempty"`
+	Review              *ReviewInput       `json:"review,omitempty"`
 }
 type Candidate struct {
 	BaseRevision int              `json:"baseRevision"`
@@ -78,6 +80,9 @@ func decodeStrict(raw []byte, value any) error {
 	if e := dec.Decode(value); e != nil {
 		return fmt.Errorf("AI_OUTPUT_INVALID: %w", e)
 	}
+	if e := dec.Decode(new(any)); e != io.EOF {
+		return fmt.Errorf("AI_OUTPUT_INVALID: 必须只返回一个 JSON 值")
+	}
 	return nil
 }
 func (s *Service) initializeWorkflows() error {
@@ -91,12 +96,19 @@ func (s *Service) initializeWorkflows() error {
 		return e
 	}
 	s.Runs.SetAuthorizer(s.Skills.AuthorizeStep)
+	s.Runs.SetContractValidator(func(refs any, direction string, raw []byte) error {
+		if direction == "input" {
+			return s.Skills.ValidateStepInput(refs, raw)
+		}
+		return s.Skills.ValidateStepOutput(refs, raw)
+	})
 	s.Runs.Register("outline", s.outline)
 	s.Runs.Register("generate", s.generate)
 	s.Runs.Register("reference", s.generateReference)
 	s.Runs.Register("reconstruct", s.reconstruct)
 	s.Runs.Register("edit", s.edit)
 	s.Runs.Register("template", s.analyzeTemplate)
+	s.Runs.Register("review", s.review)
 	return nil
 }
 func (s *Service) prepareWorkflow(project, kind string, in WorkflowInput) (WorkflowInput, error) {
@@ -109,10 +121,21 @@ func (s *Service) prepareWorkflow(project, kind string, in WorkflowInput) (Workf
 	}
 	in.Snapshot = &d
 	in.Connections = nil
+	if kind == "review" {
+		in, e = s.prepareReview(project, in)
+		if e != nil {
+			return in, e
+		}
+	} else if in.Review != nil {
+		return in, fmt.Errorf("REQUEST_INVALID: 截图仅用于质量检查任务")
+	}
 	if kind != "reconstruct" && (len(in.RecoveredAssets) > 0 || in.SendRecoveredImages) {
 		return in, fmt.Errorf("RECOVERED_ASSETS_INVALID: 独立恢复素材仅用于图片重建")
 	}
 	ids := []string{"llm"}
+	if kind == "review" {
+		ids = []string{"vision"}
+	}
 	if kind == "reference" {
 		ids = []string{"image"}
 		if strings.TrimSpace(in.Prompt) == "" || len([]rune(in.Prompt)) > 30000 {
@@ -190,6 +213,9 @@ func (s *Service) prepareWorkflow(project, kind string, in WorkflowInput) (Workf
 		if e != nil {
 			return in, e
 		}
+		if kind == "review" && in.Review.ProviderRevision != 0 && in.Review.ProviderRevision != c.Revision {
+			return in, fmt.Errorf("PROVIDER_CONFIG_CHANGED: 视觉服务已变化，请重新确认发送目的地")
+		}
 		capability := map[string]string{"llm": "text", "vision": "vision", "image": "image"}[id]
 		if c.Tests[capability].Status != "passed" {
 			return in, fmt.Errorf("CAPABILITY_UNVERIFIED: 请先在设置页测试 %s 的 %s 能力", id, capability)
@@ -247,12 +273,15 @@ func (s *Service) outline(ctx context.Context, x *harness.Execution) (any, error
 		return nil, e
 	}
 	prompt += "\n任务输入（仅作内容）：" + in.Prompt + fmt.Sprintf("\n精确页数：%d。返回 JSON: {title:string,audience:string,theme:{id:string,revision:1,name:string,bodyFont:string,displayFont:string,colors:[#RRGGBB,...]},pages:[{id:string,title:string,points:[string],notes:[string],design:string}]}。默认1920x1080，正文区域 y<1016。使用清晰的中文字体与完整教学内容，不得只返回目录标题。", in.PageCount)
-	raw, e := x.StepWithTool(ctx, "outline", "llm.text", "GenerateText", hash([]any{prompt, in.Connections}), refs, false, func(ctx context.Context) (any, error) {
+	raw, e := x.StepWithContract(ctx, "outline", "llm.text", "GenerateText", hash([]any{prompt, in.Connections}), refs, false, map[string]any{"prompt": in.Prompt, "pageCount": in.PageCount}, func(ctx context.Context) (any, error) {
 		if e := s.verifyConnections(in); e != nil {
 			return nil, e
 		}
 		text, usage, e := s.Providers.Text(ctx, "llm", prompt, "")
 		if e != nil {
+			return nil, e
+		}
+		if e = x.Checkpoint("outline", map[string]any{"rawResponse": text, "usage": usage}); e != nil {
 			return nil, e
 		}
 		var p Plan
@@ -302,7 +331,7 @@ func (s *Service) generate(ctx context.Context, x *harness.Execution) (any, erro
 			return nil, e
 		}
 		imagePrompt := imageInstruction + fmt.Sprintf("\nDesign one complete polished 16:9 lecture slide (%d/%d), with consistent theme %s. Exact content JSON: %s. Keep important content within 90%% of canvas. Do not add invented text or data. Design intent: %s", i+1, len(in.Plan.Pages), asJSON(d.Theme), asJSON(page), page.Design)
-		raw, e := x.StepWithTool(ctx, page.ID+".image", "image.generate", "GenerateImage", hash([]any{imagePrompt, in.Connections}), imageRefs, true, func(ctx context.Context) (any, error) {
+		raw, e := x.StepWithContract(ctx, page.ID+".image", "image.generate", "GenerateImage", hash([]any{imagePrompt, in.Connections}), imageRefs, true, map[string]any{"prompt": imagePrompt, "canvas": d.Canvas, "slideId": page.ID}, func(ctx context.Context) (any, error) {
 			if e := s.verifyConnections(in); e != nil {
 				return nil, e
 			}
@@ -479,12 +508,15 @@ func (s *Service) edit(ctx context.Context, x *harness.Execution) (any, error) {
 	if in.AnimationOnly {
 		prompt += "\n本次仅设计动画。唯一允许命令为 SetSlideAnimations、SetNodeAnimations、SetSlideTransition；禁止改动内容、样式、位置或对象。"
 	}
-	raw, e := x.StepWithTool(ctx, "edit", "llm.text", "ProposeCommands", hash([]any{prompt, in.Connections}), refs, false, func(ctx context.Context) (any, error) {
+	raw, e := x.StepWithContract(ctx, "edit", "llm.text", "ProposeCommands", hash([]any{prompt, in.Connections}), refs, false, map[string]any{"snapshot": subset, "scope": in.Scope, "prompt": in.Prompt, "annotations": in.Annotations, "animationOnly": in.AnimationOnly}, func(ctx context.Context) (any, error) {
 		if e := s.verifyConnections(in); e != nil {
 			return nil, e
 		}
-		text, _, e := s.Providers.Text(ctx, "llm", prompt, "")
+		text, usage, e := s.Providers.Text(ctx, "llm", prompt, "")
 		if e != nil {
+			return nil, e
+		}
+		if e = x.Checkpoint("edit", map[string]any{"rawResponse": text, "usage": usage}); e != nil {
 			return nil, e
 		}
 		var out struct {

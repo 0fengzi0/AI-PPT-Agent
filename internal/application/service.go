@@ -76,7 +76,7 @@ func (s *Service) Invoke(method string, raw string) Response {
 	// Deletion excludes foreground project mutations; the runner separately
 	// guards background work and holds its launch lock until deletion finishes.
 	switch strings.SplitN(method, ".", 2)[0] {
-	case "Project", "Scene", "Asset", "Reference", "Record", "Export", "Run", "Template":
+	case "Project", "Scene", "Asset", "Reference", "Review", "Record", "Export", "Run", "Template":
 		if method == "Project.Delete" {
 			s.projectMu.Lock()
 			defer s.projectMu.Unlock()
@@ -141,6 +141,11 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		}
 	}
 	switch method {
+	case "Review.Stage":
+		if e := schemas.ValidatePresentationReview(raw, "#/$defs/captureRequest"); e != nil {
+			return nil, e
+		}
+		return s.stageReview(raw)
 	case "Reference.Import":
 		return s.importReference(raw)
 	case "Asset.PrepareReferences":
@@ -164,6 +169,9 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		}
 		if task.Status != "succeeded" {
 			return nil, fmt.Errorf("RUN_NOT_COMPLETE")
+		}
+		if task.Kind == "review" {
+			return s.previewReview(task)
 		}
 		var c Candidate
 		if e = json.Unmarshal(task.Output, &c); e != nil {
@@ -240,6 +248,11 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		}
 		if envelope.Kind == "reference" {
 			if e := schemas.ValidateReferenceImage(envelope.Input, "#/$defs/generationInput"); e != nil {
+				return nil, e
+			}
+		}
+		if envelope.Kind == "review" {
+			if e := schemas.ValidatePresentationReview(envelope.Input, "#/$defs/runInput"); e != nil {
 				return nil, e
 			}
 		}
@@ -492,6 +505,11 @@ func workflowRetryWork(task harness.Task) (harness.RetryWork, error) {
 	switch task.Kind {
 	case "outline", "edit":
 		add(task.Kind, 1, false)
+	case "review":
+		if in.Review == nil || len(in.Review.Screenshots) != 1 {
+			return work, fmt.Errorf("RETRY_INPUT_INVALID: 任务缺少页面截图")
+		}
+		add(in.Review.Screenshots[0].SlideID+".review", 1, false)
 	case "reference":
 		if in.SlideID == "" {
 			return work, fmt.Errorf("RETRY_INPUT_INVALID: 任务缺少目标页面")

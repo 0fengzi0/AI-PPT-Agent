@@ -1,19 +1,15 @@
 param([string]$InputPptx='.local/acceptance/animation/animation-native.pptx',[string]$ScenePath='.local/acceptance/animation/animation.deck.json',[string]$OutputDirectory='.local/acceptance/animation/native-animation',[switch]$InspectOnly)
 $ErrorActionPreference='Stop'
+. (Join-Path $PSScriptRoot 'office-session.ps1')
 $reviewDirectory=[IO.Path]::GetFullPath($OutputDirectory)
 [IO.Directory]::CreateDirectory($reviewDirectory)|Out-Null
-$report=[ordered]@{input=[IO.Path]::GetFullPath($InputPptx);sha256=(Get-FileHash -LiteralPath $InputPptx -Algorithm SHA256).Hash.ToLower();application='';version='';server='';stage='startup';effects=@();effectCount=0;expectedCount=0;parametersMatch=$false;opened=$false;slideshowStarted=$false;captures=@();visual='unchecked';error=$null}
-$nativeApp=$null;$presentation=$null;$show=$null
+$report=[ordered]@{input=[IO.Path]::GetFullPath($InputPptx);sha256=(Get-FileHash -LiteralPath $InputPptx -Algorithm SHA256).Hash.ToLower();identity=$null;application='';version='';server='';stage='startup';effects=@();effectCount=0;expectedCount=0;parametersMatch=$false;opened=$false;slideshowStarted=$false;captures=@();visual='unchecked';cleanup='not-started';error=$null}
+$nativeApp=$null;$presentation=$null;$show=$null;$session=$null
 try {
-    if(Get-Process POWERPNT,wpp -ErrorAction SilentlyContinue){throw 'An existing presentation process is running; the isolated test cannot start.'}
     $deck=Get-Content -LiteralPath $ScenePath -Raw -Encoding UTF8|ConvertFrom-Json
     $report.expectedCount=$deck.slides[0].animations.Count
-    $pptClsid=(Get-Item 'Registry::HKEY_CLASSES_ROOT\PowerPoint.Application\CLSID').GetValue('')
-    foreach($prefix in @('Registry::HKEY_CLASSES_ROOT\CLSID\','Registry::HKEY_CLASSES_ROOT\WOW6432Node\CLSID\')){
-        $key=Get-Item ($prefix+$pptClsid+'\LocalServer32') -ErrorAction SilentlyContinue
-        if($key){$report.server=$key.GetValue('');break}
-    }
-    $nativeApp=New-Object -ComObject PowerPoint.Application
+    $session=New-IsolatedPresentationSession;$nativeApp=$session.Application
+    $report.identity=$session.Identity;$report.server=$session.Identity.registeredServer
     $report.application=$nativeApp.Name;$report.version=$nativeApp.Version
     $report.stage='open';$presentation=$nativeApp.Presentations.Open($report.input,0,0,$(if($InspectOnly){0}else{-1}));$report.opened=$true
     $slide=$presentation.Slides.Item(1);$sequence=$slide.TimeLine.MainSequence
@@ -68,7 +64,7 @@ public class AnimationCapture {
 finally {
     if($show){try{$show.View.Exit()}catch{}}
     if($presentation){try{$presentation.Saved=-1;$presentation.Close()}catch{}}
-    if($nativeApp){$nativeApp.Quit();[Runtime.InteropServices.Marshal]::FinalReleaseComObject($nativeApp)|Out-Null}
+    $report.cleanup=Close-IsolatedPresentationSession $session
     $report|ConvertTo-Json -Depth 10|Set-Content -LiteralPath (Join-Path $reviewDirectory 'report.json') -Encoding UTF8
 }
 $report|ConvertTo-Json -Depth 10

@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/presentation-review.v0.2.0.schema.json",
+  "title": "presentation-review step contract v0.2.0",
+  "description": "Business input and successful callback output. Partial checkpoints are not final output.",
+  "$defs": {
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slideId",
+        "baseRevision",
+        "sceneDigest",
+        "screenshotSHA256",
+        "slide",
+        "canvas"
+      ],
+      "properties": {
+        "slideId": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sceneDigest": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+        },
+        "screenshotSHA256": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "slide": {
+          "$ref": "deck.schema.json#/$defs/slide"
+        },
+        "canvas": {
+          "$ref": "deck.schema.json#/$defs/canvas"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "report",
+        "promptSHA256",
+        "screenshots",
+        "rawResponse",
+        "usage"
+      ],
+      "properties": {
+        "report": {
+          "$ref": "#/$defs/report"
+        },
+        "promptSHA256": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+        },
+        "screenshots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "slideId",
+              "assetId",
+              "screenshotSHA256",
+              "sceneDigest"
+            ],
+            "properties": {
+              "slideId": {
+                "$ref": "deck.schema.json#/$defs/id"
+              },
+              "assetId": {
+                "$ref": "deck.schema.json#/$defs/id"
+              },
+              "screenshotSHA256": {
+                "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+              },
+              "sceneDigest": {
+                "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 1
+        },
+        "usage": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/usage"
+        },
+        "rawResponse": {
+          "type": "string"
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseRevision",
+        "slides",
+        "htmlVisual",
+        "nativeVisual",
+        "officeEditing"
+      ],
+      "properties": {
+        "baseRevision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "slides": {
+          "type": "array",
+          "items": {
+            "$ref": "presentation-review.v0.2.0.schema.json#/$defs/reviewSlide"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "htmlVisual": {
+          "const": "ai-reviewed"
+        },
+        "nativeVisual": {
+          "const": "unchecked"
+        },
+        "officeEditing": {
+          "const": "unchecked"
+        }
+      }
+    },
+    "reviewSlide": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slideId",
+        "assetId",
+        "screenshotSHA256",
+        "sceneDigest",
+        "summary",
+        "issues"
+      ],
+      "properties": {
+        "slideId": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "assetId": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "screenshotSHA256": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+        },
+        "sceneDigest": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "issues": {
+          "type": "array",
+          "items": {
+            "$ref": "presentation-review.v0.2.0.schema.json#/$defs/issue"
+          },
+          "maxItems": 200
+        }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "severity",
+        "code",
+        "message",
+        "nodeIds",
+        "suggestion"
+      ],
+      "properties": {
+        "severity": {
+          "enum": [
+            "error",
+            "warning",
+            "info"
+          ]
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "nodeIds": {
+          "type": "array",
+          "items": {
+            "$ref": "deck.schema.json#/$defs/id"
+          },
+          "uniqueItems": true
+        },
+        "suggestion": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

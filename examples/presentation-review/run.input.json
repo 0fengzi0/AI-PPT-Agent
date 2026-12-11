@@ -1,0 +1,13 @@
+{
+  "baseRevision": 1,
+  "prompt": "检查当前页的中文准确性、文字可读性和对象遮挡，给出具体问题与建议。",
+  "review": {
+    "providerRevision": 1,
+    "screenshots": [{
+      "slideId": "slide-example",
+      "assetId": "asset-example",
+      "screenshotSHA256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "sceneDigest": "0000000000000000000000000000000000000000000000000000000000000000"
+    }]
+  }
+}

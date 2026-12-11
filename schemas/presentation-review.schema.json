@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/schemas/presentation-review/0.1.0",
+  "title": "Presentation screenshot review requests v0.1.0",
+  "description": "Screenshots are staged locally and bound to a frozen revision before a separately confirmed review run. PNG bytes, dimensions, content digests and capture records also require backend validation.",
+  "$defs": {
+    "id": {"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$"},
+    "digest": {"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "captureRequest": {
+      "type":"object", "additionalProperties":false,
+      "required":["projectId","baseRevision","slideId","data","sha256"],
+      "properties": {
+        "projectId":{"$ref":"#/$defs/id"},
+        "baseRevision":{"type":"integer","minimum":1},
+        "slideId":{"$ref":"#/$defs/id"},
+        "data":{"type":"string","minLength":4,"maxLength":11184812,"pattern":"^[A-Za-z0-9+/]*={0,2}$"},
+        "sha256":{"$ref":"#/$defs/digest"}
+      }
+    },
+    "screenshot": {
+      "type":"object", "additionalProperties":false,
+      "required":["slideId","assetId","screenshotSHA256","sceneDigest"],
+      "properties": {
+        "slideId":{"$ref":"#/$defs/id"},
+        "assetId":{"$ref":"#/$defs/id"},
+        "screenshotSHA256":{"$ref":"#/$defs/digest"},
+        "sceneDigest":{"$ref":"#/$defs/digest"}
+      }
+    },
+    "runInput": {
+      "type":"object", "additionalProperties":false,
+      "required":["baseRevision","review"],
+      "properties": {
+        "baseRevision":{"type":"integer","minimum":1},
+        "prompt":{"type":"string","maxLength":30000},
+        "review":{
+          "type":"object", "additionalProperties":false, "required":["screenshots","providerRevision"],
+          "properties":{
+            "screenshots":{"type":"array","minItems":1,"maxItems":1,"items":{"$ref":"#/$defs/screenshot"}},
+            "providerRevision":{"type":"integer","minimum":1}
+          }
+        }
+      }
+    }
+  }
+}

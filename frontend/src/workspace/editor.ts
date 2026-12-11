@@ -9,6 +9,7 @@ import {bounds,expandSelection,selectionUnits,marqueeSelection,resizeSelection} 
 import './selection.css';
 import {button,brandIcon,e,dialog,field,notify,run} from '../ui';
 import {startOutline} from '../tasks';
+import {startSlideReview} from '../review';
 import {assetRecovery} from './asset-recovery';
 import {referenceImage} from './reference-image';
 import './reference-compare.css';
@@ -230,7 +231,17 @@ export class Editor {
   private assetRecovery(){assetRecovery(this.project.id,this.deck,async deck=>{this.deck=deck;await this.loadAssets();this.render()},async asset=>{const available=this.deck.canvas.heightPx-this.deck.frame.headerHeightPx-this.deck.frame.footerHeightPx;const factor=Math.min(this.deck.canvas.widthPx*.45/asset.widthPx,available*.55/asset.heightPx);const w=asset.widthPx*factor,h=asset.heightPx*factor;await this.apply([{...this.command('InsertNode'),node:{id:uid(),type:'image',role:'illustration',assetId:asset.id,fit:'contain',alt:'恢复的局部素材',crop:{x:0,y:0,w:1,h:1},box:{x:(this.deck.canvas.widthPx-w)/2,y:this.deck.frame.headerHeightPx+(available-h)/2,w,h},z:this.maxZ()+1}}])})}
   private referenceActions(){return button('reference-workspace','▧ 参考图','reference-entry','aria-label="参考图：按图制作、页面对照、上传或生成"')}
   private referenceSource(){const previousFocus=document.activeElement;const d=referenceImage(this.project.id,this.deck,this.slide,async deck=>{this.deck=deck;await this.loadAssets();this.render()},this.tasks,{assets:this.assets});d.addEventListener('close',()=>{if(!previousFocus?.isConnected&&!this.destroyed)this.root.querySelector<HTMLButtonElement>('[data-action="reference-workspace"]')?.focus()},{once:true})}
- private async layoutReview(){const base=this.deck.revision,report=await reviewTextLayout(this.deck,this.assets);dialog('文字排版检查',`<p>基于本机实际 HTML 字体测量 · 修订 ${base}。Office 排版另行验证。</p><p>${report.issues.length} 处可能裁切，${report.commands.length} 处可提出有限字号修正（最多缩小15%，不低于18pt）。</p>${report.issues.map(i=>`<p>第 ${i.page} 页 · ${e(i.text)}<br><small>${e(i.message)}${i.suggestedSize?`：${i.originalSize} → ${i.suggestedSize} pt`:''}</small></p>`).join('')}<div class="dialog-footer"><button id="apply-layout" class="primary" ${report.commands.length?'':'disabled'}>应用可修复项（可撤销）</button></div>`,d=>{d.querySelector<HTMLButtonElement>('#apply-layout')!.onclick=()=>run(async()=>{if(base!==this.deck.revision)throw Error('页面已变化，请重新检查排版');await this.apply(report.commands);d.close();notify('排版修正已保存，其余问题需调整版式')})})}
+ private async layoutReview(){
+  const frozen=structuredClone(this.deck),assets={...this.assets},base=frozen.revision,slideId=this.slide.id,report=await reviewTextLayout(frozen,assets);
+  const content='<p>基于本机实际 HTML 字体测量 · 修订 '+base+'。Office 排版另行验证。</p><p>'+report.issues.length+' 处可能裁切，'+report.commands.length+' 处可提出有限字号修正（最多缩小15%，不低于18pt）。</p>'+report.issues.map(i=>'<p>第 '+i.page+' 页 · '+e(i.text)+'<br><small>'+e(i.message)+(i.suggestedSize?'：'+i.originalSize+' → '+i.suggestedSize+' pt':'')+'</small></p>').join('')+'<p class="muted">需要视觉检查时，可发起当前页 AI 质检；下一步会显示发送目的地供你确认。</p><div class="dialog-footer"><button type="button" id="start-layout-ai-review">AI 当前页质检…</button><button type="button" id="apply-layout" class="primary" '+(report.commands.length?'':'disabled')+'>应用可修复项（可撤销）</button></div>';
+  dialog('文字排版检查',content,d=>{
+   d.querySelector<HTMLButtonElement>('#start-layout-ai-review')!.onclick=()=>run(async()=>{
+    if(this.destroyed||this.saving||base!==this.deck.revision||slideId!==this.slide.id)throw Error('页面已变化，请重新检查当前页');
+    d.close();await startSlideReview(this.project.id,frozen,slideId,assets,this.tasks,()=>!this.destroyed&&!this.saving&&base===this.deck.revision&&slideId===this.slide.id);
+   });
+   d.querySelector<HTMLButtonElement>('#apply-layout')!.onclick=()=>run(async()=>{if(base!==this.deck.revision)throw Error('页面已变化，请重新检查排版');await this.apply(report.commands);d.close();notify('排版修正已保存，其余问题需调整版式')});
+  });
+ }
  private maxZ(){return Math.max(0,...this.slide.nodes.map(n=>n.z))}
  private editText(n:SceneNode){dialog('编辑文字',`<form>${field('文字内容',`<textarea name="text" rows="8" autofocus>${e(n.text)}</textarea>`)}<button class="primary">保存文字</button></form>`,d=>{d.querySelector<HTMLFormElement>('form')!.onsubmit=ev=>{ev.preventDefault();run(async()=>{const text=String(new FormData(ev.currentTarget as HTMLFormElement).get('text'));await this.apply([{...this.command('SetText',n.id),text}]);d.close()})}})}
  private pickImage(target?:SceneNode){const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg';input.onchange=()=>run(async()=>{const f=input.files?.[0];if(!f)return;const a=await invoke('Asset.Import',{projectId:this.project.id,baseRevision:this.deck.revision,filename:f.name,data:bytesToBase64(new Uint8Array(await f.arrayBuffer()))});this.deck=await invoke('Project.Snapshot',{projectId:this.project.id});await this.loadAssets();if(target)await this.apply([{...this.command('ReplaceAsset',target.id),assetId:a.id,fit:target.fit}]);else await this.apply([{...this.command('InsertNode'),node:{id:uid(),type:'image',role:'illustration',box:{x:240,y:260,w:1000,h:600},z:this.maxZ()+1,assetId:a.id,fit:'contain',alt:f.name}}])});input.click()}

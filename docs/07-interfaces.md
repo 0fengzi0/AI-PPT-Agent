@@ -33,7 +33,16 @@
 
 2026-12-09 技能列表补充：`Skill.List` 为每项返回 `description`（中文用途简介）和 `builtin`（是否随应用内置），来源标记由加载器确定。现有版本、工具和摘要字段继续用于运行追踪；技能卡片仅展示名称、简介与内置标记。此变更不修改 Deck Scene 契约，也不增加用户插件安装接口。
 
-2026-12-09 技能运行时合同补充：加载器启动时校验每项技能的 `module`、`summary`、输入/输出 Schema 引用、所需能力和允许工具，并编译引用的 JSON Schema；同时校验 `SKILL.md` 头信息与清单的 ID/名称/版本一致。每个步骤保存技能 ID、版本、摘要引用和内容 SHA-256。Harness 在请求计数和费用预留前校验步骤能力与显式工具绑定；工具或技能内容变化会使已有步骤的输入绑定失效，不得复用旧检查点。契约通过后才进入外部调用，失败不会增加请求计数。
+2026-12-09 技能运行时合同补充：加载器启动时校验每项技能的元信息、输入/输出 Schema 引用、所需能力和允许工具，并编译引用的 JSON Schema；同时校验 SKILL.md 头信息与清单的 ID/名称/版本一致。每个步骤保存技能 ID、版本、摘要引用和内容 SHA-256。此阶段已在请求计数和费用预留前执行能力与工具授权，尚未把业务输入/输出送入严格契约校验；实际执行边界见以下2026-12-11补充。
+
+### 2026-12-11 已实现：步骤契约与截图质检
+
+- 11个运行时技能分别引用 skillpacks 内独立的0.2.0输入/输出 Schema。Registry 只解析内置登记资源，复用权威 Scene Schema，拒绝外部文件和网络引用。新增 contractDigest 绑定元信息及依赖 Schema 的内容；提示词 digest 与 expectedDigest 继续独立工作，Scene 保持0.3.0。
+- 现有大纲、生图、重建、AI编辑、动画、模板分析及新增质检路径使用 StepWithContract。输入在请求计数前验证，已计费响应在保存成功检查点前验证；失败保留响应证据和真实计数。恢复时重新验证成功输出，输入、工具、提示词或契约绑定变化会拒绝旧检查点。未接入的制作辅助、模板应用和导出技能仍不能仅因 Schema 存在算作已执行。
+- [截图质检请求契约0.1.0](../schemas/presentation-review.schema.json)独立于 Scene。Review.Stage 接收 projectId、baseRevision、slideId、纯PNG base64的data及sha256，完整解码PNG，检查8MiB上限、画布尺寸和摘要。本地不可变素材及内部capture记录绑定页面、修订、Scene摘要和截图摘要；暂存不增加Scene修订。
+- Run.Start 的 kind=review 接收[输入示例](../examples/presentation-review/run.input.json)所示的 baseRevision、可选prompt、review.screenshots及review.providerRevision；首版只接受当前页1张已暂存截图。示例全零摘要是虚构占位，实际必须使用Stage返回值。providerRevision使用确认窗口展示的视觉连接版本；创建任务时再次比较，配置变化须重新确认。后端重新验证截图绑定并冻结视觉服务配置；任务输入不持久保存base64。界面先展示服务名称、地址、模型和发送内容，点击“开始质检”后才启动。发送的场景内容排除隐藏备注、素材本地路径与来源引用。
+- presentation-review 的 AnalyzeImage 每轮最多调用一次，结果保存摘要及具体问题（severity、code、message、nodeIds、suggestion），引用节点限于该页。复用原Harness预算、取消、结果未知确认和手动重试。无自动修复或隐式改页；Run.Apply 对质检返回 RUN_NOT_APPLICABLE。
+- Run.Preview 对质检返回 report、currentRevision和stale，报告固定基础修订及截图身份；当前修订或页面变化后标记过期。HTML状态为ai-reviewed，原生PPTX实图及Office编辑始终unchecked。没有发现问题也不等于人工视觉验收通过。
 
 ### 2026-12-11 已实现：技能提示词编辑
 

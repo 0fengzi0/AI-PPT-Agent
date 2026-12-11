@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/skill-input.v0.2.0.schema.json",
+  "title": "Runtime skill input union v0.2.0",
+  "anyOf": [
+    {
+      "$ref": "requirement-analysis.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "outline-content.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "visual-design.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "scene-reconstruction.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "layout-assistance.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "annotated-editing.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "animation-design.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "template-analysis.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "template-application.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "presentation-review.v0.2.0.schema.json#/$defs/input"
+    },
+    {
+      "$ref": "export-delivery.v0.2.0.schema.json#/$defs/input"
+    }
+  ]
+}

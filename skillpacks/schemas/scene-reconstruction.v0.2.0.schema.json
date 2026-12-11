@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/scene-reconstruction.v0.2.0.schema.json",
+  "title": "scene-reconstruction step contract v0.2.0",
+  "description": "Business input and successful callback output. Partial checkpoints are not final output.",
+  "$defs": {
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "page",
+        "canvas",
+        "theme",
+        "referenceAssetId"
+      ],
+      "properties": {
+        "page": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/page"
+        },
+        "canvas": {
+          "$ref": "deck.schema.json#/$defs/canvas"
+        },
+        "theme": {
+          "$ref": "deck.schema.json#/$defs/theme"
+        },
+        "referenceAssetId": {
+          "$ref": "deck.schema.json#/$defs/id"
+        },
+        "recoveredAssets": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "$ref": "deck.schema.json#/$defs/id"
+              },
+              "uniqueItems": true,
+              "maxItems": 16
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sendRecoveredImages": {
+          "type": "boolean"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "promptSHA256",
+        "visualInputs",
+        "visualReview",
+        "rawResponse",
+        "usage",
+        "slide"
+      ],
+      "properties": {
+        "promptSHA256": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+        },
+        "visualInputs": {
+          "type": "array",
+          "items": {
+            "$ref": "common.v0.2.0.schema.json#/$defs/visualInput"
+          },
+          "minItems": 1,
+          "maxItems": 17
+        },
+        "visualReview": {
+          "const": "unchecked"
+        },
+        "rawResponse": {
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/usage"
+        },
+        "slide": {
+          "$ref": "deck.schema.json#/$defs/slide"
+        }
+      }
+    }
+  }
+}

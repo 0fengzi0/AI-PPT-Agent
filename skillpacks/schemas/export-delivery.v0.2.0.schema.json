@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/export-delivery.v0.2.0.schema.json",
+  "title": "export-delivery step contract v0.2.0",
+  "description": "Reserved strict module contract; schema registration does not mean runtime integration.",
+  "$defs": {
+    "input": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "snapshot",
+            "sceneDigest"
+          ],
+          "properties": {
+            "tool": {
+              "const": "CompilePPTX"
+            },
+            "snapshot": {
+              "$ref": "deck.schema.json"
+            },
+            "sceneDigest": {
+              "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "snapshotRevision",
+            "sceneDigest",
+            "artifactSHA256",
+            "destination"
+          ],
+          "properties": {
+            "tool": {
+              "const": "AtomicSave"
+            },
+            "snapshotRevision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sceneDigest": {
+              "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+            },
+            "artifactSHA256": {
+              "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+            },
+            "destination": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
+    },
+    "output": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "snapshotRevision",
+            "sceneDigest",
+            "artifactSHA256",
+            "byteLength",
+            "warnings"
+          ],
+          "properties": {
+            "tool": {
+              "const": "CompilePPTX"
+            },
+            "snapshotRevision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sceneDigest": {
+              "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+            },
+            "artifactSHA256": {
+              "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+            },
+            "byteLength": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tool",
+            "snapshotRevision",
+            "sceneDigest",
+            "artifactSHA256",
+            "path",
+            "saved"
+          ],
+          "properties": {
+            "tool": {
+              "const": "AtomicSave"
+            },
+            "snapshotRevision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sceneDigest": {
+              "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+            },
+            "artifactSHA256": {
+              "$ref": "common.v0.2.0.schema.json#/$defs/digest"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "saved": {
+              "const": true
+            }
+          }
+        }
+      ]
+    }
+  }
+}

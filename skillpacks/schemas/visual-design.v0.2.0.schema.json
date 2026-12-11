@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/visual-design.v0.2.0.schema.json",
+  "title": "visual-design step contract v0.2.0",
+  "description": "Business input and successful callback output. Partial checkpoints are not final output.",
+  "$defs": {
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "prompt",
+        "canvas",
+        "slideId"
+      ],
+      "properties": {
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "canvas": {
+          "$ref": "deck.schema.json#/$defs/canvas"
+        },
+        "slideId": {
+          "$ref": "deck.schema.json#/$defs/id"
+        }
+      }
+    },
+    "output": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "asset",
+        "usage"
+      ],
+      "properties": {
+        "asset": {
+          "$ref": "deck.schema.json#/$defs/asset"
+        },
+        "usage": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/usage"
+        }
+      }
+    }
+  }
+}

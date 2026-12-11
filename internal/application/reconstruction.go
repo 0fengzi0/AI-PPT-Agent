@@ -229,7 +229,7 @@ func (s *Service) reconstructSlide(ctx context.Context, x *harness.Execution, in
 				}
 			}
 		}
-		raw, err = x.StepWithTool(ctx, page.ID+".scene", "llm.vision", "AnalyzeImage", inputHash, refs, false, func(ctx context.Context) (any, error) {
+		raw, err = x.StepWithContract(ctx, page.ID+".scene", "llm.vision", "AnalyzeImage", inputHash, refs, false, map[string]any{"page": page, "canvas": d.Canvas, "theme": d.Theme, "referenceAssetId": a.ID, "recoveredAssets": in.RecoveredAssets, "sendRecoveredImages": in.SendRecoveredImages}, func(ctx context.Context) (any, error) {
 			if e := s.verifyConnections(in); e != nil {
 				return nil, e
 			}

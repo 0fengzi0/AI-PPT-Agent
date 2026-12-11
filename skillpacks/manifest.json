@@ -14,8 +14,8 @@
     ],
     "module": "requirement-analysis",
     "summary": "梳理主题、受众、页数和资料，明确演示文稿的创作要求。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/requirement-analysis.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/requirement-analysis.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.text"
     ],
@@ -38,8 +38,8 @@
     ],
     "module": "outline-content",
     "summary": "规划页面顺序，整理每页标题、正文和讲者备注。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/outline-content.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/outline-content.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.text"
     ],
@@ -62,8 +62,8 @@
     ],
     "module": "visual-design",
     "summary": "统一配色、字体和页面风格，生成逐页设计参考图。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/visual-design.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/visual-design.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "image.generate"
     ],
@@ -86,8 +86,8 @@
     ],
     "module": "scene-reconstruction",
     "summary": "结合参考图与准确文案，重建可编辑的页面内容和布局。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/scene-reconstruction.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/scene-reconstruction.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.vision"
     ],
@@ -110,8 +110,8 @@
     ],
     "module": "layout-assistance",
     "summary": "分析对象的对齐、间距和拥挤问题，提供排版调整建议。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/layout-assistance.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/layout-assistance.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.text"
     ],
@@ -134,8 +134,8 @@
     ],
     "module": "annotated-editing",
     "summary": "根据文字要求和页面标注，修改指定页面或选中对象。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/annotated-editing.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/annotated-editing.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.text"
     ],
@@ -158,8 +158,8 @@
     ],
     "module": "animation-design",
     "summary": "根据目标范围和讲述节奏设计首版支持的页面与对象动画。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/animation-design.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/animation-design.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.text"
     ],
@@ -182,8 +182,8 @@
     ],
     "module": "template-analysis",
     "summary": "从上传资料中提取配色、字体、版式和可替换的内容位置。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/template-analysis.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/template-analysis.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.vision"
     ],
@@ -206,8 +206,8 @@
     ],
     "module": "template-application",
     "summary": "将新文案和数据填入模板，复用版式并替换原有内容。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/template-application.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/template-application.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.text"
     ],
@@ -230,8 +230,8 @@
     ],
     "module": "presentation-review",
     "summary": "检查内容准确性、文字可读性、页面越界和全篇风格一致性。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/presentation-review.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/presentation-review.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "llm.vision"
     ],
@@ -253,8 +253,8 @@
     ],
     "module": "export-delivery",
     "summary": "将确认后的页面导出为可编辑 PPTX，并保存到本地。",
-    "inputSchema": "schemas/skill-input.schema.json",
-    "outputSchema": "schemas/skill-output.schema.json",
+    "inputSchema": "schemas/export-delivery.v0.2.0.schema.json#/$defs/input",
+    "outputSchema": "schemas/export-delivery.v0.2.0.schema.json#/$defs/output",
     "requiredCapabilities": [
       "pptx.compile",
       "storage.atomicSave"

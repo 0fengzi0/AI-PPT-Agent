@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/layout-assistance.v0.2.0.schema.json",
+  "title": "layout-assistance step contract v0.2.0",
+  "description": "Reserved strict module contract; schema registration does not mean runtime integration.",
+  "$defs": {
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot",
+        "scope",
+        "prompt"
+      ],
+      "properties": {
+        "snapshot": {
+          "$ref": "deck.schema.json"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "$ref": "common.v0.2.0.schema.json#/$defs/scope"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "output": {
+      "$ref": "common.v0.2.0.schema.json#/$defs/candidate"
+    }
+  }
+}

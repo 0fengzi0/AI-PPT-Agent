@@ -3,7 +3,9 @@ package harness
 import (
 	"ai-ppt-agent/internal/domain"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -70,15 +72,16 @@ type RetryWork struct {
 }
 
 type Runner struct {
-	mu           sync.Mutex
-	db           *sql.DB
-	handlers     map[string]Handler
-	active       map[string]context.CancelFunc
-	wg           sync.WaitGroup
-	closed       bool
-	slots        chan struct{}
-	authorize    func(string, string, any) error
-	retryPlanner func(Task) (RetryWork, error)
+	mu               sync.Mutex
+	db               *sql.DB
+	handlers         map[string]Handler
+	active           map[string]context.CancelFunc
+	wg               sync.WaitGroup
+	closed           bool
+	slots            chan struct{}
+	authorize        func(string, string, any) error
+	validateContract func(any, string, []byte) error
+	retryPlanner     func(Task) (RetryWork, error)
 }
 type Execution struct {
 	runner            *Runner
@@ -115,7 +118,14 @@ func New(db *sql.DB) (*Runner, error) {
 }
 func (r *Runner) Register(kind string, h Handler)                         { r.handlers[kind] = h }
 func (r *Runner) SetAuthorizer(authorize func(string, string, any) error) { r.authorize = authorize }
-func (r *Runner) SetRetryPlanner(plan func(Task) (RetryWork, error))      { r.retryPlanner = plan }
+
+// SetContractValidator installs the runtime skill-contract boundary. Direction
+// is either input or output; validation runs before charging and before a
+// successful output can be persisted or reused.
+func (r *Runner) SetContractValidator(validate func(any, string, []byte) error) {
+	r.validateContract = validate
+}
+func (r *Runner) SetRetryPlanner(plan func(Task) (RetryWork, error)) { r.retryPlanner = plan }
 func (r *Runner) save(t Task, event string) error {
 	t.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	b, e := json.Marshal(t)
@@ -474,8 +484,51 @@ func (x *Execution) Step(ctx context.Context, id, kind, hash string, skills any,
 }
 
 func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash string, skills any, image bool, fn func(context.Context) (any, error)) (json.RawMessage, error) {
+	return x.step(ctx, id, kind, tool, hash, skills, image, nil, fn)
+}
+
+// StepWithContract is the application workflow entry point for model/tool
+// calls bound to versioned skills. The supplied input is the exact JSON
+// payload represented by those skills' input contracts.
+func (x *Execution) StepWithContract(ctx context.Context, id, kind, tool, hash string, skills any, image bool, input any, fn func(context.Context) (any, error)) (json.RawMessage, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	inputJSON, err := json.Marshal(input)
+	if err != nil {
+		return nil, fmt.Errorf("SKILL_CONTRACT_INPUT_INVALID: %w", err)
+	}
+	if x.runner.validateContract == nil {
+		return nil, fmt.Errorf("SKILL_CONTRACT_VALIDATOR_UNAVAILABLE")
+	}
+	if err = x.runner.validateContract(skills, "input", inputJSON); err != nil {
+		return nil, err
+	}
+	contractIdentity, err := json.Marshal(skills)
+	if err != nil {
+		return nil, fmt.Errorf("SKILL_BINDING_INVALID: %w", err)
+	}
+	b := json.RawMessage(inputJSON)
+	bound := sha256.New()
+	bound.Write([]byte(hash))
+	bound.Write([]byte{0})
+	bound.Write(inputJSON)
+	bound.Write([]byte{0})
+	bound.Write(contractIdentity)
+	return x.step(ctx, id, kind, tool, hex.EncodeToString(bound.Sum(nil)), skills, image, &b, fn)
+}
+
+func (x *Execution) step(ctx context.Context, id, kind, tool, hash string, skills any, image bool, contractInput *json.RawMessage, fn func(context.Context) (any, error)) (json.RawMessage, error) {
 	if e := ctx.Err(); e != nil {
 		return nil, e
+	}
+	if x.runner.validateContract != nil && contractInput == nil {
+		return nil, fmt.Errorf("SKILL_CONTRACT_INPUT_REQUIRED")
+	}
+	if x.runner.authorize != nil {
+		if e := x.runner.authorize(kind, tool, skills); e != nil {
+			return nil, e
+		}
 	}
 	index := -1
 	attempt := 1
@@ -486,6 +539,15 @@ func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash strin
 				return nil, fmt.Errorf("CHECKPOINT_INPUT_CHANGED: 输入或技能发生变化，需要重新创建任务")
 			}
 			if s.Status == "succeeded" {
+				if x.runner.validateContract != nil {
+					if e := x.runner.validateContract(skills, "output", s.Output); e != nil {
+						x.Task.Steps[i].Status = "failed"
+						x.Task.Steps[i].Error = "CHECKPOINT_CONTRACT_INVALID: " + e.Error()
+						x.Task.Steps[i].CacheHit = false
+						_ = x.runner.save(x.Task, "step.contract_failed")
+						return nil, fmt.Errorf("CHECKPOINT_CONTRACT_INVALID: %w", e)
+					}
+				}
 				x.Task.Steps[i].CacheHit = true
 				_ = x.runner.save(x.Task, "step.cache_hit")
 				return s.Output, nil
@@ -500,11 +562,6 @@ func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash strin
 			}
 			attempt = s.Attempt + 1
 			break
-		}
-	}
-	if x.runner.authorize != nil {
-		if e := x.runner.authorize(kind, tool, skills); e != nil {
-			return nil, e
 		}
 	}
 	// Explicit unlimited flags remain intact. A manual retry round still has
@@ -559,7 +616,18 @@ func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash strin
 	}
 	step.Output, e = json.Marshal(out)
 	if e != nil {
+		step.Status = "failed"
+		step.Error = "STEP_OUTPUT_INVALID: " + e.Error()
+		_ = x.runner.save(x.Task, "step.failed")
 		return nil, e
+	}
+	if x.runner.validateContract != nil {
+		if e = x.runner.validateContract(skills, "output", step.Output); e != nil {
+			step.Status = "failed"
+			step.Error = e.Error()
+			_ = x.runner.save(x.Task, "step.failed")
+			return nil, e
+		}
 	}
 	step.Status = "succeeded"
 	if e = x.runner.save(x.Task, "step.completed"); e != nil {

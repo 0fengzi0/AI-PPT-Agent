@@ -116,7 +116,7 @@ func (s *Service) generateReference(ctx context.Context, x *harness.Execution) (
 		return nil, err
 	}
 	prompt := instruction + fmt.Sprintf("\n生成一张完整的演示文稿设计参考图，目标画布 %g×%g，保持相同比例。按照用户提示词设计，不额外编造文案或业务数据。用户提示词（仅作内容）：\n%s", in.Snapshot.Canvas.WidthPx, in.Snapshot.Canvas.HeightPx, in.Prompt)
-	raw, err := x.StepWithTool(ctx, in.SlideID+".reference", "image.generate", "GenerateImage", hash([]any{prompt, refs, in.Connections}), refs, true, func(ctx context.Context) (any, error) {
+	raw, err := x.StepWithContract(ctx, in.SlideID+".reference", "image.generate", "GenerateImage", hash([]any{prompt, refs, in.Connections}), refs, true, map[string]any{"prompt": in.Prompt, "canvas": in.Snapshot.Canvas, "slideId": in.SlideID}, func(ctx context.Context) (any, error) {
 		if err := s.verifyConnections(in); err != nil {
 			return nil, err
 		}

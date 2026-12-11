@@ -19,17 +19,17 @@ func TestRegistryLoadsContractsAndDigestsInstructions(t *testing.T) {
 		if item.Module == "" || item.Summary == "" || item.InputSchema == "" || item.OutputSchema == "" || item.Digest == "" {
 			t.Fatalf("incomplete metadata: %+v", item)
 		}
-		if len(item.Digest) != 64 {
+		if len(item.Digest) != 64 || len(item.ContractDigest) != 64 {
 			t.Fatalf("bad digest: %+v", item)
 		}
 		if len(item.Instructions) != 0 {
 			t.Fatal("List leaked instructions")
 		}
 	}
-	if err := r.ValidateContract("schemas/skill-input.schema.json", []byte(`{"prompt":"hello"}`)); err != nil {
+	if err := r.ValidateContract("schemas/skill-input.v0.2.0.schema.json", []byte(`{"prompt":"hello","pageCount":1}`)); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.ValidateContract("schemas/skill-output.schema.json", []byte(`[]`)); err == nil {
+	if err := r.ValidateContract("schemas/skill-output.v0.2.0.schema.json", []byte(`[]`)); err == nil {
 		t.Fatal("array unexpectedly passed object contract")
 	}
 }

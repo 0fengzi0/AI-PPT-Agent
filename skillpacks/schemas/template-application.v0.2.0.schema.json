@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai-ppt-agent.local/skillpacks/schemas/template-application.v0.2.0.schema.json",
+  "title": "template-application step contract v0.2.0",
+  "description": "Reserved strict module contract; schema registration does not mean runtime integration.",
+  "$defs": {
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "template",
+        "title",
+        "content"
+      ],
+      "properties": {
+        "template": {
+          "$ref": "common.v0.2.0.schema.json#/$defs/template"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "body"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "body": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "layoutId": {
+                "$ref": "deck.schema.json#/$defs/id"
+              }
+            }
+          },
+          "minItems": 1,
+          "maxItems": 100
+        }
+      }
+    },
+    "output": {
+      "$ref": "deck.schema.json"
+    }
+  }
+}
