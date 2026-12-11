@@ -19,18 +19,13 @@ var presentationReviewCompileError error
 func ValidatePresentationReview(raw []byte, fragment string) error {
 	presentationReviewOnce.Do(func() {
 		presentationReviewSchemas = map[string]*jsonschema.Schema{}
-		document, err := jsonschema.UnmarshalJSON(bytes.NewReader(PresentationReviewJSON))
+		compiler, location, err := newEmbeddedCompiler("presentation-review.json", PresentationReviewJSON)
 		if err != nil {
 			presentationReviewCompileError = err
 			return
 		}
-		compiler := jsonschema.NewCompiler()
-		if err = compiler.AddResource("presentation-review.json", document); err != nil {
-			presentationReviewCompileError = err
-			return
-		}
 		for _, f := range []string{"#/$defs/captureRequest", "#/$defs/runInput", "#/$defs/screenshot"} {
-			sch, err := compiler.Compile("presentation-review.json" + f)
+			sch, err := compiler.Compile(location + f)
 			if err != nil {
 				presentationReviewCompileError = err
 				return

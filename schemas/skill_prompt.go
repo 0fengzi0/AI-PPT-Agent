@@ -19,18 +19,13 @@ var skillPromptCompileError error
 func ValidateSkillPrompt(raw []byte, fragment string) error {
 	skillPromptOnce.Do(func() {
 		skillPromptSchemas = map[string]*jsonschema.Schema{}
-		document, err := jsonschema.UnmarshalJSON(bytes.NewReader(SkillPromptJSON))
+		compiler, location, err := newEmbeddedCompiler("skill-prompt.json", SkillPromptJSON)
 		if err != nil {
 			skillPromptCompileError = err
 			return
 		}
-		compiler := jsonschema.NewCompiler()
-		if err = compiler.AddResource("skill-prompt.json", document); err != nil {
-			skillPromptCompileError = err
-			return
-		}
 		for _, fragment := range []string{"", "#/$defs/getRequest", "#/$defs/saveRequest", "#/$defs/resetRequest"} {
-			schema, err := compiler.Compile("skill-prompt.json" + fragment)
+			schema, err := compiler.Compile(location + fragment)
 			if err != nil {
 				skillPromptCompileError = err
 				return

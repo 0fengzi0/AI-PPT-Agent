@@ -33,18 +33,13 @@ var referenceCompileError error
 func ValidateReferenceImage(raw []byte, fragment string) error {
 	referenceOnce.Do(func() {
 		referenceSchemas = map[string]*jsonschema.Schema{}
-		document, e := jsonschema.UnmarshalJSON(bytes.NewReader(ReferenceImageJSON))
+		compiler, location, e := newEmbeddedCompiler("reference-image.json", ReferenceImageJSON)
 		if e != nil {
 			referenceCompileError = e
 			return
 		}
-		compiler := jsonschema.NewCompiler()
-		if e = compiler.AddResource("reference-image.json", document); e != nil {
-			referenceCompileError = e
-			return
-		}
 		for _, f := range []string{"#/$defs/importRequest", "#/$defs/generationInput"} {
-			sch, err := compiler.Compile("reference-image.json" + f)
+			sch, err := compiler.Compile(location + f)
 			if err != nil {
 				referenceCompileError = err
 				return
@@ -71,17 +66,12 @@ func ValidateReferenceImage(raw []byte, fragment string) error {
 
 func ValidateReconstructionInput(raw []byte) error {
 	reconstructionOnce.Do(func() {
-		document, e := jsonschema.UnmarshalJSON(bytes.NewReader(ReconstructionInputJSON))
+		compiler, location, e := newEmbeddedCompiler("reconstruction-input.json", ReconstructionInputJSON)
 		if e != nil {
 			reconstructionCompileError = e
 			return
 		}
-		compiler := jsonschema.NewCompiler()
-		if e = compiler.AddResource("reconstruction-input.json", document); e != nil {
-			reconstructionCompileError = e
-			return
-		}
-		reconstructionSchema, reconstructionCompileError = compiler.Compile("reconstruction-input.json")
+		reconstructionSchema, reconstructionCompileError = compiler.Compile(location)
 	})
 	if reconstructionCompileError != nil {
 		return reconstructionCompileError
@@ -98,17 +88,12 @@ func ValidateReconstructionInput(raw []byte) error {
 
 func ValidateAssetRecovery(raw []byte) error {
 	recoveryOnce.Do(func() {
-		document, e := jsonschema.UnmarshalJSON(bytes.NewReader(AssetRecoveryJSON))
+		compiler, location, e := newEmbeddedCompiler("asset-recovery.json", AssetRecoveryJSON)
 		if e != nil {
 			recoveryCompileError = e
 			return
 		}
-		compiler := jsonschema.NewCompiler()
-		if e = compiler.AddResource("asset-recovery.json", document); e != nil {
-			recoveryCompileError = e
-			return
-		}
-		recoverySchema, recoveryCompileError = compiler.Compile("asset-recovery.json")
+		recoverySchema, recoveryCompileError = compiler.Compile(location)
 	})
 	if recoveryCompileError != nil {
 		return recoveryCompileError
@@ -129,18 +114,13 @@ var compileError error
 
 func initialize() {
 	compiled = map[string]*jsonschema.Schema{}
-	document, e := jsonschema.UnmarshalJSON(bytes.NewReader(DeckJSON))
+	c, location, e := newEmbeddedCompiler("deck.json", DeckJSON)
 	if e != nil {
 		compileError = e
 		return
 	}
-	c := jsonschema.NewCompiler()
-	if e = c.AddResource("deck.json", document); e != nil {
-		compileError = e
-		return
-	}
 	for _, f := range []string{"", "#/$defs/slide", "#/$defs/node"} {
-		sch, e := c.Compile("deck.json" + f)
+		sch, e := c.Compile(location + f)
 		if e != nil {
 			compileError = e
 			return
