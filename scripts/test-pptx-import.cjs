@@ -1,0 +1,70 @@
+// Offline import -> candidate -> editor -> new PPTX, using an isolated Go server.
+const {chromium}=require('playwright');
+const {build}=require('../frontend/node_modules/esbuild');
+const JSZip=require('../frontend/node_modules/jszip');
+const fs=require('node:fs/promises'),path=require('node:path'),assert=require('node:assert/strict');
+const zlib=require('node:zlib');
+function testPNG(){
+ const chunk=(name,data)=>{const type=Buffer.from(name),payload=Buffer.concat([type,data]),length=Buffer.alloc(4),crc=Buffer.alloc(4);length.writeUInt32BE(data.length);let value=0xffffffff;for(const b of payload){value^=b;for(let i=0;i<8;i++)value=(value>>>1)^(value&1?0xedb88320:0)}crc.writeUInt32BE((value^0xffffffff)>>>0);return Buffer.concat([length,payload,crc])};
+ const header=Buffer.alloc(13);header.writeUInt32BE(80,0);header.writeUInt32BE(40,4);header[8]=8;header[9]=2;
+ const pixels=Buffer.alloc(40*(1+80*3));for(let y=0;y<40;y++)for(let x=0;x<80;x++){const offset=y*241+1+x*3;pixels[offset]=36;pixels[offset+1]=95;pixels[offset+2]=229}
+ return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',header),chunk('IDAT',zlib.deflateSync(pixels)),chunk('IEND',Buffer.alloc(0))]);
+}
+
+(async()=>{
+ const out=path.resolve(process.argv[3]||'.local/acceptance/pptx-import');await fs.mkdir(out,{recursive:true});
+ const modules=path.join(out,'modules');await fs.mkdir(modules,{recursive:true});
+ await Promise.all(['export-pptx/compiler','renderer/render'].map(entry=>build({entryPoints:[path.join(__dirname,'../frontend/src',entry+'.ts')],bundle:true,platform:'node',format:'cjs',outfile:path.join(modules,entry.split('/')[1]+'.cjs')})));
+ const {compilePPTX}=require(path.join(modules,'compiler.cjs')),{slideDocument}=require(path.join(modules,'render.cjs'));
+ const checks=[],errors=[],browser=await chromium.launch({headless:true,...(process.env.REVIEW_BROWSER_PATH?{executablePath:process.env.REVIEW_BROWSER_PATH}:{})});
+ const context=await browser.newContext({viewport:{width:1440,height:900},deviceScaleFactor:2}),page=await context.newPage();page.on('pageerror',error=>errors.push(String(error)));
+ const check=(name,details={})=>{checks.push({name,status:'passed',...details});console.log('PASS '+name)};
+ const rpc=(method,params={})=>page.evaluate(async({method,params})=>{const reply=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json','X-App-Request':'1'},body:JSON.stringify({method,params})}).then(r=>r.json());if(reply.error)throw Error(reply.error.message);return reply.result},{method,params});
+ const waitTask=async id=>{const deadline=Date.now()+60000;while(Date.now()<deadline){const task=await rpc('Run.Get',{id});if(!['queued','running'].includes(task.status))return task;await new Promise(resolve=>setTimeout(resolve,50))}throw Error('import task timeout')};
+ const text=(id,value,x,y,w,h,size=28)=>({id,type:'text',role:id.includes('title')?'title':'body',box:{x,y,w,h},z:1,text:value,style:{fontFamily:'Microsoft YaHei',fontSizePt:size,color:'#172033',bold:id.includes('title'),align:'left',verticalAlign:'top',paddingPx:[0,0,0,0],lineHeight:1}});
+ const pixel='data:image/png;base64,'+testPNG().toString('base64');
+ const source={schemaVersion:'0.3.0',id:'import-source',revision:1,title:'原稿导入专项',canvas:{widthPx:1920,heightPx:1080,widthIn:13.333333333333334,heightIn:7.5},theme:{id:'theme-source',revision:1,name:'源主题',bodyFont:'Microsoft YaHei',displayFont:'Microsoft YaHei',colors:['#172033','#245FE5','#FFFFFF']},frame:{headerHeightPx:0,footerHeightPx:0,showPageNumber:false},assets:[{id:'source-image',path:'assets/sha256/'+('a'.repeat(64))+'.png',mime:'image/png',sha256:'a'.repeat(64),widthPx:1,heightPx:1}],slides:[1,2,3].map(i=>({id:'source-slide-'+i,revision:1,title:'原稿第'+i+'页',background:'#FFFFFF',notes:['讲稿备注 '+i],nodes:[text('source-title-'+i,'原稿第'+i+'页 · 中文与数据 123.45%',120,80,1650,130,30),text('source-body-'+i,'保留原文与换行\nOriginal content 2026',120,250,980,220,24),{id:'source-shape-'+i,type:'shape',role:'decoration',box:{x:120,y:580,w:600,h:180},z:2,shape:'roundRect',fill:'#245FE5',strokeColor:'#245FE5',strokeWidthPt:0,cornerRadiusPx:24},{id:'source-ellipse-'+i,type:'shape',role:'decoration',box:{x:820,y:580,w:180,h:180},z:3,shape:'ellipse',fill:'#ED7D31',strokeColor:'#ED7D31',strokeWidthPt:0},{id:'source-photo-'+i,type:'image',role:'image',box:{x:1450,y:300,w:260,h:260},z:4,assetId:'source-image',fit:'contain',alt:'嵌入图片'},{id:'source-table-'+i,type:'table',role:'data',box:{x:1120,y:650,w:650,h:250},z:5,columns:[325,325],rows:[['分类','数值'],['年度','123.45']],style:{fontFamily:'Microsoft YaHei',fontSizePt:18,textColor:'#172033',headerFill:'#FFFFFF',bodyFill:'#FFFFFF',borderColor:'#CBD5E1',cellPaddingPx:0}}],groups:[{id:'source-group-'+i,nodeIds:['source-shape-'+i,'source-ellipse-'+i]}]}))};
+ source.assets[0].widthPx=80;source.assets[0].heightPx=40;
+ const original=await compilePPTX(source,{'source-image':pixel});const sourcePath=path.join(out,'source.pptx');await fs.writeFile(sourcePath,original);
+ await fs.writeFile(path.join(out,'source.deck.json'),JSON.stringify(source,null,2));await fs.writeFile(path.join(out,'source.html'),source.slides.map((s,i)=>slideDocument(s,source,{'source-image':pixel},i)).join('\n'));
+ let project,task,deck,exported;
+ const snapshot=()=>rpc('Project.Snapshot',{projectId:project.id});
+ const open=async()=>{await page.reload();await page.locator(`[data-project="${project.id}"]`).click();await page.locator('#stage').waitFor()};
+ const save=async action=>{const revision=deck.revision;await action();await page.waitForFunction(rev=>document.querySelector('#save-status')?.textContent.includes('修订 '+rev),revision+1);deck=await snapshot();assert.equal(deck.revision,revision+1)};
+ const select=async node=>{await page.locator('[data-action="tab:layers"]').click();await page.locator(`[data-layer="${node.id}"]`).click();await page.locator('[data-action="tab:properties"]').click()};
+ try{
+  await page.goto(process.argv[2]||'http://127.0.0.1:18856/');
+  await page.locator('[data-action="import-pptx"]').click();await page.locator('input[name="file"]').setInputFiles(sourcePath);await page.locator('input[name="pages"]').fill('1,3');
+  const name='PPTX导入验收 '+Date.now();await page.locator('input[name="title"]').fill(name);await page.screenshot({path:path.join(out,'import-dialog-1440.png')});
+  await page.getByRole('button',{name:'开始导入',exact:true}).click();await page.locator('[data-task]').waitFor();
+  project=(await rpc('Project.List')).find(p=>p.title===name);assert.ok(project);
+  task=await waitTask((await rpc('Run.List',{projectId:project.id}))[0].id);assert.equal(task.status,'succeeded',task.error??'import should succeed');assert.equal(task.requests,0);assert.equal(task.images,0);assert.equal(task.estimatedUSD,0);assert.equal(task.local,true);check('local-import-page-selection-and-zero-model-usage');
+  const preview=await rpc('Run.Preview',{id:task.id});assert.equal(preview.deck.slides.length,2);assert.deepEqual(preview.importReport.pages,[1,3]);assert.ok(preview.deck.slides[0].nodes.some(n=>n.text==='原稿第1页 · 中文与数据 123.45%'));assert.ok(preview.deck.slides[1].nodes.some(n=>n.text==='原稿第3页 · 中文与数据 123.45%'));assert.ok(preview.deck.slides[0].nodes.some(n=>n.type==='table'&&n.rows[1][1]==='123.45'));assert.equal(preview.deck.slides[0].groups.length,1);check('source-text-data-order-and-group-retained');
+  assert.equal((await snapshot()).revision,1);check('candidate-does-not-apply-before-review');
+  // The source file can move immediately; the project owns its separate copy.
+  await fs.rename(sourcePath,path.join(out,'source-moved.pptx'));
+  await page.locator('[data-action="refresh"]').click();await page.locator(`[data-action="result:${task.id}"]`).click();await page.locator('.import-candidate').waitFor();
+  assert.equal(await page.locator('#apply-candidate').isDisabled(),true);assert.equal(await page.locator('[data-import-report]').count(),1);check('loss-report-requires-explicit-consent');
+  await page.frameLocator('iframe[title="候选预览"]').locator('.deck-slide').waitFor();await page.screenshot({path:path.join(out,'candidate-1440.png')});
+  await page.setViewportSize({width:1024,height:720});const rect=await page.locator('dialog').boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=1025);await page.locator('#import-allow-lossy').check();await page.screenshot({path:path.join(out,'candidate-1024.png')});check('candidate-preview-at-1024-and-1440-dpi2');
+  await page.locator('#apply-candidate').click();await page.locator('#stage').waitFor();deck=await snapshot();assert.equal(deck.revision,2);assert.equal(deck.slides.length,2);check('apply-opens-editable-project-after-source-moved');
+  await page.setViewportSize({width:1440,height:900});await page.locator('#slide-frame').evaluate(f=>f.contentDocument.fonts.ready);await page.screenshot({path:path.join(out,'imported-html-1440.png')});
+  const title=deck.slides[0].nodes.find(n=>n.text==='原稿第1页 · 中文与数据 123.45%'),photo=deck.slides[0].nodes.find(n=>n.type==='image'),table=deck.slides[0].nodes.find(n=>n.type==='table');assert.ok(title&&photo&&table);
+  await select(title);const edited='导入后修改 · 中文数据 123.45%';await save(async()=>{await page.locator('[data-prop="text"]').fill(edited);await page.locator('[data-prop="text"]').press('Tab')});assert.equal(deck.slides[0].nodes.find(n=>n.id===title.id).text,edited);check('imported-chinese-text-is-editable');
+  await save(()=>page.locator('[data-action="undo"]').click());assert.equal(deck.slides[0].nodes.find(n=>n.id===title.id).text,title.text);await save(()=>page.locator('[data-action="redo"]').click());assert.equal(deck.slides[0].nodes.find(n=>n.id===title.id).text,edited);check('imported-text-undo-redo');
+  await select(photo);await save(async()=>{await page.locator('[data-prop="box.x"]').fill('1400');await page.locator('[data-prop="box.x"]').press('Tab')});assert.equal(deck.slides[0].nodes.find(n=>n.id===photo.id).box.x,1400);check('imported-image-position-is-editable');
+  await select(table);await page.locator('[data-action="table-data"]').click();await page.locator('textarea[name="data"]').fill('分类\t数值\n修改后\t678.90');await save(()=>page.getByRole('button',{name:'保存表格',exact:true}).click());assert.equal(deck.slides[0].nodes.find(n=>n.id===table.id).rows[1][1],'678.90');check('imported-table-data-is-editable');
+  await open();deck=await snapshot();assert.equal(deck.slides[0].nodes.find(n=>n.id===title.id).text,edited);check('project-reopen-keeps-imported-content');
+  await page.screenshot({path:path.join(out,'edited-html-1440.png')});await page.setViewportSize({width:1024,height:720});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:path.join(out,'editor-1024.png')});check('imported-editor-compact-window');
+  await page.locator('[data-action="export"]').click();await page.locator('[data-export-imports]').waitFor();assert.equal(await page.locator('[data-export-imports]').count(),1);await page.locator('[data-export-imports]').evaluate(el=>el.open=true);assert.ok((await page.locator('[data-export-imports]').textContent()).includes('表格'));check('export-displays-persisted-import-limitations');
+  await page.locator('[data-format="pptx"]').click();await page.waitForFunction(()=>document.querySelector('#export-progress')?.textContent.startsWith('已保存：'),null,{timeout:120000});exported=(await page.locator('#export-progress').textContent()).slice(4);const report=JSON.parse(await fs.readFile(exported+'.report.json','utf8'));assert.equal(report.revision,deck.revision);assert.equal(report.importReports.length,1);check('edited-native-pptx-saved-with-import-report');
+  const output=await fs.readFile(exported);await fs.writeFile(path.join(out,'edited.pptx'),output);const zip=await JSZip.loadAsync(output);const xmls=await Promise.all(Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort().map(n=>zip.file(n).async('string')));assert.equal(xmls.length,2);assert.ok(xmls[0].includes('导入后修改'));assert.ok(xmls[0].includes('678.90'));assert.ok(xmls[0].includes('<a:tbl>')&&xmls[0].includes('<p:pic>')&&xmls[0].includes('<p:grpSp>'));check('round-trip-native-text-table-image-and-group-structure');
+  await fs.writeFile(path.join(out,'edited.deck.json'),JSON.stringify(deck,null,2));await fs.writeFile(path.join(out,'import-report.json'),JSON.stringify(preview.importReport,null,2));
+  // Re-import the new file and reject its stale candidate after a manual edit.
+  await page.getByRole('button',{name:'关闭',exact:true}).click();const started=await rpc('Import.Start',{filename:'edited.pptx',data:output.toString('base64')});
+  const second=await waitTask(started.task.id);assert.equal(second.status,'succeeded',second.error??'second import should succeed');const next=await rpc('Run.Preview',{id:second.id});assert.ok(next.deck.slides[0].nodes.some(n=>n.text===edited));assert.ok(next.deck.slides[0].nodes.some(n=>n.type==='table'&&n.rows[1][1]==='678.90'));check('exported-pptx-can-be-imported-again-with-edits');
+  let blank=await rpc('Project.Snapshot',{projectId:started.project.id});blank.title='并发手动改名';await rpc('Scene.Replace',{projectId:started.project.id,baseRevision:1,deck:blank});let conflict=false;try{await rpc('Run.Apply',{id:second.id,allowLossy:true})}catch(error){conflict=String(error).includes('REVISION_CONFLICT')}assert.ok(conflict);check('late-import-candidate-cannot-overwrite-new-revision');
+  assert.deepEqual(errors,[]);check('no-uncaught-browser-errors');
+ }catch(error){checks.push({name:'execution',status:'failed',error:String(error)});await page.screenshot({path:path.join(out,'failure.png'),fullPage:true}).catch(()=>{});process.exitCode=1;console.error(error)}
+ finally{await fs.writeFile(path.join(out,'report.json'),JSON.stringify({projectId:project?.id,taskId:task?.id,exported,checks,errors,htmlVisual:'not_checked',nativeVisual:'not_checked',officeEditing:'not_checked',physicalIME:'not_checked'},null,2));await browser.close()}
+})().catch(error=>{console.error(error);process.exitCode=1});

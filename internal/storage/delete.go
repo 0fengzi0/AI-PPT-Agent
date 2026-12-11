@@ -157,6 +157,8 @@ func (s *Store) Delete(id string, files bool, prune func(*sql.Tx) error) (result
 	// Remove only empty containers. Never recurse through the user's directory.
 	_ = os.Remove(filepath.Join(info.Directory, "assets", "sha256"))
 	_ = os.Remove(filepath.Join(info.Directory, "assets"))
+	_ = os.Remove(filepath.Join(info.Directory, "sources", "sha256"))
+	_ = os.Remove(filepath.Join(info.Directory, "sources"))
 	_ = os.Remove(info.Directory)
 	return result, nil
 }
@@ -169,7 +171,7 @@ func safeProjectDirectory(directory string) error {
 	if !strings.EqualFold(filepath.Clean(resolved), filepath.Clean(directory)) || filepath.Dir(directory) == directory {
 		return fmt.Errorf("PROJECT_DELETE_UNSAFE: 项目目录存在路径链接或为磁盘根目录，可选择仅从列表移除")
 	}
-	for _, rel := range []string{"project.db", ".project.lock", "assets", "assets/sha256"} {
+	for _, rel := range []string{"project.db", ".project.lock", "assets", "assets/sha256", "sources", "sources/sha256"} {
 		info, e := os.Lstat(filepath.Join(directory, filepath.FromSlash(rel)))
 		if os.IsNotExist(e) {
 			continue
@@ -200,6 +202,16 @@ func projectSourceFiles(directory string) ([]string, error) {
 	for _, entry := range entries {
 		rel := "assets/sha256/" + entry.Name()
 		if validAssetPath(rel) && !entry.IsDir() {
+			paths = append(paths, filepath.FromSlash(rel))
+		}
+	}
+	sources, e := os.ReadDir(filepath.Join(directory, "sources", "sha256"))
+	if e != nil && !os.IsNotExist(e) {
+		return nil, e
+	}
+	for _, entry := range sources {
+		rel := "sources/sha256/" + entry.Name()
+		if validSourcePath(rel) && !entry.IsDir() {
 			paths = append(paths, filepath.FromSlash(rel))
 		}
 	}

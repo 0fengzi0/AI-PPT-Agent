@@ -5,6 +5,7 @@ import (
 	"ai-ppt-agent/internal/templates"
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
@@ -23,11 +24,18 @@ type Element struct {
 }
 
 func parseXML(b []byte) (*Element, error) {
+	return parseXMLContext(context.Background(), b)
+}
+
+func parseXMLContext(ctx context.Context, b []byte) (*Element, error) {
 	dec := xml.NewDecoder(bytes.NewReader(b))
 	root := &Element{}
 	stack := []*Element{root}
 	count := 0
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		tok, e := dec.Token()
 		if e == io.EOF {
 			break
@@ -92,6 +100,12 @@ func number(s string) float64 { v, _ := strconv.ParseFloat(s, 64); return v }
 // ReadPackage bounds all expansion and rejects external relationships and active
 // content. Callers never execute scripts or trust instructions in source text.
 func ReadPackage(data []byte) (map[string][]byte, error) {
+	return readPackage(context.Background(), data, false)
+}
+
+// Object imports can inspect inert attachments and links without executing or
+// fetching them. Template analysis retains its original stricter policy.
+func readPackage(ctx context.Context, data []byte, objects bool) (map[string][]byte, error) {
 	if len(data) > 64<<20 {
 		return nil, fmt.Errorf("IMPORT_TOO_LARGE")
 	}
@@ -105,6 +119,9 @@ func ReadPackage(data []byte) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	var total uint64
 	for _, f := range z.File {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if strings.HasSuffix(f.Name, "/") {
 			continue
 		}
@@ -117,7 +134,7 @@ func ReadPackage(data []byte) (map[string][]byte, error) {
 			return nil, fmt.Errorf("PPTX_EXPANSION_LIMIT")
 		}
 		low := strings.ToLower(name)
-		if strings.Contains(low, "vbaproject") || strings.Contains(low, "/embeddings/") || strings.Contains(low, "activex") {
+		if strings.Contains(low, "vbaproject") || (!objects && strings.Contains(low, "/embeddings/")) || strings.Contains(low, "activex") {
 			return nil, fmt.Errorf("PPTX_ACTIVE_CONTENT_DENIED")
 		}
 		r, e := f.Open()
@@ -131,12 +148,12 @@ func ReadPackage(data []byte) (map[string][]byte, error) {
 		}
 		out[name] = b
 		if strings.HasSuffix(name, ".xml") || strings.HasSuffix(name, ".rels") {
-			tree, e := parseXML(b)
+			tree, e := parseXMLContext(ctx, b)
 			if e != nil {
 				return nil, e
 			}
 			for _, rel := range tree.all("Relationship") {
-				if rel.attr("TargetMode") == "External" {
+				if !objects && rel.attr("TargetMode") == "External" {
 					return nil, fmt.Errorf("PPTX_EXTERNAL_RELATIONSHIP_DENIED: 请先移除外链")
 				}
 			}

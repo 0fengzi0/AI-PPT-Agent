@@ -39,6 +39,31 @@ go run ./cmd/devserver -data-dir .local/dev-data -listen 127.0.0.1:18765
 8. **模板库**：PPTX 在本地提取基本主题、几何与槽位；PDF 在前端渲染选页，图片/PDF 通过视觉连接分析。预览并修订模板 JSON，保存版本，再用新内容创建项目。原稿文字不应带入新项目。
 9. **交付**：演示预览，或导出便携 HTML、可编辑 PPTX。导出固定修订，由 Worker 编译并由 Go 校验分块、摘要和大小后安全落盘。照片/插画仍是图片对象。
 
+### 已有 PPTX 导入编辑（2026-12-11）
+
+首页点击“导入 PPTX”，选择不超过64MiB的 `.pptx`，可填写页码（如 `1,3-5`，留空为全部，最多500页）、项目名称和保存位置。按原稿页序导入，基础过程只在本机执行，无需配置模型。旧 `.ppt` 请先另行转成 `.pptx`；宏/ActiveX、损坏包与超限文件拒绝导入。
+
+任务完成后点击“检查导入页面”，翻页查看实际HTML及逐页/对象限制。普通文字、实心矩形/圆角矩形/椭圆、PNG/JPEG、无合并简单表格及基础继承/组合可进入编辑器；混排字体/样式、旋转/镜像、越界、特殊图片、复杂图形、图表、源动画等可能简化或不导入。有损失时须勾选接受已列出的限制，再点击“应用导入并开始编辑”；未确认不改变空白项目。任务可取消或手动恢复成功检查点；失败可能保留空项目及自有暂存内容，可在首页删除。
+
+应用后沿用现有改字、换图、移动、缩放、表格数据、撤销/重做和AI修改流程。原稿保存为项目内独立副本，移走上传文件仍能重开和导出。导出窗口显示导入历史和限制，默认文件名带“编辑版”；新文件重建自Scene，不保证原稿全部功能无损保留。项目来源副本禁止作为导出目标，源文稿原生渲染/并排对照未集成。
+
+Windows开发版为 `dist/AI-PPT-Agent-V261211_201301.exe`，隔离启动已取得响应窗口及版本标题。Go全量与专项、标准请求Schema、前端36项测试、类型检查/构建通过。浏览器18项导入→编辑→导出→再次导入检查通过，两档窗口1440×900/1024×720、DPI2的候选及编辑器实图已查看。合成样本在实际WPS12.1.0.29700完成文字/表格/图片/组内形状修改、另存及新进程重开，源文件与输出实图已对照；圆角等差异按诊断保留。原生桌面完整导入交互、物理输入法、至少10份/30页代表性兼容集、微软PowerPoint和其他平台未验收。详见[评估与实现记录](25-pptx-import-edit-assessment.md#10-首版实现与验证2026-12-11)。
+
+浏览器专项需开发用Playwright及可启动Chromium；不新增生产依赖。脚本自动构建自身测试模块。先在独立终端启动隔离服务，再执行：
+
+```powershell
+go run ./cmd/devserver -data-dir .local/pptx-import-check -listen 127.0.0.1:18857
+```
+
+```powershell
+$env:NODE_PATH = "$PWD/.local/test-tools/node_modules"
+$env:REVIEW_BROWSER_PATH = 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
+node scripts/test-pptx-import.cjs http://127.0.0.1:18857 .local/acceptance/pptx-import-final
+.\scripts\test-pptx-import-office.ps1 -InputDirectory .local/acceptance/pptx-import-final -OutputDirectory .local/acceptance/pptx-import-final/office
+```
+
+工具路径按本机安装调整；原生检查需可用的PowerPoint兼容COM应用，脚本验证实际进程身份并只关闭自有实例，已有用户演示进程会阻止运行。报告和截图保存在相应 `.local/acceptance/` 目录；脚本结构成功不自动改写视觉验收结果。
+
 ### 中文路径修复（2026-12-11）
 
 用户反馈从中文用户目录运行时提示 `failing loading "file:///.../deck.json": ... The system cannot find the file specified`。旧版用 `deck.json` 相对名称注册内置Scene校验规则，内部引用解析又将路径编码，导致同一内存资源出现不同标识，转而尝试加载启动目录下并不存在的文件。空格启动目录也能复现；目录包含 `#` 或 `%` 时，其他相对注册入口同样会解析失败。该文件是内置校验规则的资源名，不是要求用户补齐的项目文件。

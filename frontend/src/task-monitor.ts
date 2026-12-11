@@ -39,6 +39,7 @@ const names: Record<string, string> = {
   outline: '内容大纲', generate: '逐页生成与重建', edit: 'AI 修改',
   reference: '参考图生成', reconstruct: '单页图片重建', template: '模板分析',
   review: 'AI 当前页质检',
+  'import-pptx': 'PPTX 导入',
 };
 
 export function taskOutcome(task: TaskSummary) {

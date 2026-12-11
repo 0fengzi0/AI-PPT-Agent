@@ -56,7 +56,7 @@ func main() {
 			Method string          `json:"method"`
 			Params json.RawMessage `json:"params"`
 		}
-		if e = json.NewDecoder(io.LimitReader(r.Body, 64<<20)).Decode(&v); e != nil {
+		if e = json.NewDecoder(io.LimitReader(r.Body, 96<<20)).Decode(&v); e != nil {
 			http.Error(w, "invalid request", 400)
 			return
 		}

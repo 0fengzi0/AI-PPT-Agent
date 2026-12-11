@@ -10,6 +10,7 @@
 | Project.GetSnapshot | projectId、revision? | Deck 快照、能力和保存状态 |
 | Project.Delete | projectId、deleteFiles? | filesDeleted、warning? |
 | Source.Import | projectId、批准的文件句柄 | sourceId、解析状态 |
+| Import.Start（已实现） | filename、data、pages?、title?、directory? | 新建 project 与本地 task |
 | Session.Create / SendMessage | projectId、sessionId、文本、选中范围 | messageId、runId? |
 | Outline.Update | projectId、baseRevision、内容与页序 | 新修订或冲突 |
 | Scene.ApplyCommands | projectId、baseRevision、命令数组 | 新修订、受影响页 ID |
@@ -56,6 +57,16 @@
 - `Skills.Prompt` 在同一次读取中绑定有效正文与摘要。后续模型请求使用保存后的正文，步骤保留摘要且省略全文；提示词变化使已有步骤输入绑定变化，旧检查点继续拒绝复用。保存与还原不发起模型调用。
 
 输入 Schema 使用完整 JSON Schema 标准验证，其他业务错误包括 `SKILL_NOT_FOUND`、`SKILL_PROMPT_EMPTY`、`SKILL_PROMPT_TOO_LARGE` 与 `SKILL_PROMPT_SAVE_FAILED`。
+
+### 2026-12-11 已实现：已有 PPTX 原稿导入
+
+- `Import.Start` 使用独立[请求契约0.1.0](../schemas/pptx-import.schema.json)，拒绝未知字段。`filename` 为 `.pptx`，`data` 为原文件的纯 base64，文件最多64MiB；`pages` 省略或空数组为全部页，否则为1起始、唯一有效页码，按源页序处理，最多500页。`title` 可省略，`directory` 沿用 Project.Create 的目录规则。[请求示例](../examples/pptx-import/start.request.json)的 data 只有 ZIP 签名占位，实际调用必须替换为完整有效文件；应用另做包、关系和选页检查。
+- 输入预检后创建空白修订1项目，原稿保存到 `sources/sha256/<digest>.pptx`，以 `source` 记录绑定摘要。返回 `{project,task}`，任务 kind=`import-pptx`、local=true，输入只持久保存来源引用、摘要、导入器版本、选页和基础快照。逐页 `import.page.<源页码>` 与最终 `import.validate` 是本地步骤；请求数、生图数、估算费用均为0，支持取消及检查点恢复。暂存失败可能留下空项目，错误中明确说明；不会改写上传的原文件。
+- `Run.Preview({id})` 返回 `{deck,importReport,currentRevision,conflict}`。报告含源文件名/摘要、总页数/选页、源对象映射、对象计数及逐项 `issues`（源页、部件、对象、code、kind、message、可提取文字）。kind为simplified/unsupported时 requiresConsent=true，HTML/原生视觉及Office状态初始为not_checked。
+- `Run.Apply({id,allowLossy})` 对有损候选要求显式 `allowLossy:true`；未确认返回 `IMPORT_LOSS_CONFIRMATION_REQUIRED`。应用前重查原稿/素材摘要；基础修订变化返回 `REVISION_CONFLICT`。Scene与 `pptx-import` 报告在同一事务保存为可撤销的新修订。Scene 保持0.3.0；导入后沿用人工/AI命令、候选和撤销。
+- `Export.Preflight` 增加持久化 `importReports` 与导入限制提示；`Export.Begin` 固定报告，`Export.Finish` 将其写入输出报告。禁止导出到项目 `sources` 目录。导出仍从Scene重建所有页面，保留原稿副本不表示未修改对象能无损往返。
+
+文件格式、损坏包、缺页、超限、缺失来源/素材和输入变化分别返回 `IMPORT_FORMAT`、`PPTX_INVALID`、`PPTX_PAGE_INVALID`、相应限额错误、`IMPORT_SOURCE_MISSING`/`IMPORT_ASSET_MISSING` 与检查点输入变化错误。基础导入不安装Office或调用模型；外链不访问，惰性附件只诊断，宏/ActiveX拒绝。模板读取器原有外链/嵌入附件拒绝策略继续独立保留。
 
 ## 2. 编辑命令与模型补丁
 

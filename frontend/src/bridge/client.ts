@@ -9,6 +9,7 @@ export async function invoke<T=any>(method:string,params:unknown={}):Promise<T>{
  const reply=window.go?await window.go.desktop.App.Invoke(method,JSON.stringify(params)):await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json','X-App-Request':'1'},body:JSON.stringify({method,params})}).then(r=>{if(!r.ok)throw Error('连接本地后端失败: '+r.status);return r.json()});
  if(reply.error)throw new Error(reply.error.message);
  if(['Run.Start','Run.Retry','Run.Resume'].includes(method)){for(const listener of taskStartedListeners)listener(reply.result as TaskSummary)}
+ if(method==='Import.Start'){for(const listener of taskStartedListeners)listener(reply.result.task as TaskSummary)}
  return reply.result as T;
 }
 export function bytesToBase64(bytes:Uint8Array){let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}

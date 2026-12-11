@@ -24,6 +24,7 @@ type Limits struct {
 	ImageUSD          float64 `json:"estimatedImageUSD"`
 }
 type Step struct {
+	Local      bool            `json:"local,omitempty"`
 	ID         string          `json:"id"`
 	Kind       string          `json:"kind"`
 	Tool       string          `json:"tool,omitempty"`
@@ -40,6 +41,7 @@ type Step struct {
 	Image      bool            `json:"image,omitempty"`
 }
 type Task struct {
+	Local                 bool            `json:"local,omitempty"`
 	ID                    string          `json:"id"`
 	ProjectID             string          `json:"projectId"`
 	Kind                  string          `json:"kind"`
@@ -75,6 +77,7 @@ type Runner struct {
 	mu               sync.Mutex
 	db               *sql.DB
 	handlers         map[string]Handler
+	localKinds       map[string]bool
 	active           map[string]context.CancelFunc
 	wg               sync.WaitGroup
 	closed           bool
@@ -92,7 +95,7 @@ type Execution struct {
 }
 
 func New(db *sql.DB) (*Runner, error) {
-	r := &Runner{db: db, handlers: map[string]Handler{}, active: map[string]context.CancelFunc{}, slots: make(chan struct{}, 2)}
+	r := &Runner{db: db, handlers: map[string]Handler{}, localKinds: map[string]bool{}, active: map[string]context.CancelFunc{}, slots: make(chan struct{}, 2)}
 	if _, e := db.Exec(`CREATE TABLE IF NOT EXISTS harness_tasks(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,payload BLOB NOT NULL,updated_at TEXT NOT NULL);CREATE TABLE IF NOT EXISTS harness_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT,task_id TEXT NOT NULL,type TEXT NOT NULL,payload BLOB NOT NULL,created_at TEXT NOT NULL);`); e != nil {
 		return nil, e
 	}
@@ -104,9 +107,15 @@ func New(db *sql.DB) (*Runner, error) {
 		if t.Status == "running" || t.Status == "queued" {
 			t.Status = "interrupted"
 			t.Error = "应用曾退出。进行中的远端请求结果未知，请确认后恢复。"
+			if t.Local {
+				t.Error = "本地任务曾中断，可恢复未完成步骤；不会调用模型。"
+			}
 			for i := range t.Steps {
 				if t.Steps[i].Status == "running" {
 					t.Steps[i].Status = "outcome_unknown"
+					if t.Steps[i].Local {
+						t.Steps[i].Status = "interrupted"
+					}
 				}
 			}
 			if e = r.save(t, "run.interrupted"); e != nil {
@@ -116,7 +125,11 @@ func New(db *sql.DB) (*Runner, error) {
 	}
 	return r, nil
 }
-func (r *Runner) Register(kind string, h Handler)                         { r.handlers[kind] = h }
+func (r *Runner) Register(kind string, h Handler) { r.handlers[kind] = h }
+func (r *Runner) RegisterLocal(kind string, h Handler) {
+	r.handlers[kind] = h
+	r.localKinds[kind] = true
+}
 func (r *Runner) SetAuthorizer(authorize func(string, string, any) error) { r.authorize = authorize }
 
 // SetContractValidator installs the runtime skill-contract boundary. Direction
@@ -195,6 +208,16 @@ func (limits Limits) validate() error {
 	return nil
 }
 
+func (limits Limits) validateLocal() error {
+	if limits.Requests != 0 || limits.Images != 0 || limits.EstimateUSD != 0 || limits.TextUSD != 0 || limits.ImageUSD != 0 || limits.RequestsUnlimited || limits.ImagesUnlimited {
+		return fmt.Errorf("LOCAL_BUDGET_INVALID: 本地任务不设置模型调用预算")
+	}
+	if limits.MaxRetries != nil && (*limits.MaxRetries < 0 || *limits.MaxRetries > MaxTaskRetries) {
+		return fmt.Errorf("RETRY_INVALID")
+	}
+	return nil
+}
+
 func (limits Limits) RetryLimit() int {
 	if limits.MaxRetries == nil {
 		return DefaultMaxRetries
@@ -213,10 +236,15 @@ func (r *Runner) UpdateLimits(id string, limits Limits) (Task, error) {
 	if r.active[id] != nil {
 		return Task{}, fmt.Errorf("RUN_ACTIVE")
 	}
-	if err := limits.validate(); err != nil {
-		return Task{}, err
-	}
 	t, err := r.Get(id)
+	if err != nil {
+		return t, err
+	}
+	if t.Local {
+		err = limits.validateLocal()
+	} else {
+		err = limits.validate()
+	}
 	if err != nil {
 		return t, err
 	}
@@ -238,6 +266,9 @@ func (r *Runner) UpdateLimits(id string, limits Limits) (Task, error) {
 	} else {
 		t.CostBasis = "unknown"
 	}
+	if t.Local {
+		t.CostBasis = "local-no-model"
+	}
 	return t, r.save(t, "run.limits_updated")
 }
 
@@ -250,7 +281,13 @@ func (r *Runner) Start(project, kind string, input any, limits Limits) (Task, er
 	if r.handlers[kind] == nil {
 		return Task{}, fmt.Errorf("WORKFLOW_NOT_FOUND")
 	}
-	if err := limits.validate(); err != nil {
+	var err error
+	if r.localKinds[kind] {
+		err = limits.validateLocal()
+	} else {
+		err = limits.validate()
+	}
+	if err != nil {
 		return Task{}, err
 	}
 	b, e := json.Marshal(input)
@@ -258,6 +295,10 @@ func (r *Runner) Start(project, kind string, input any, limits Limits) (Task, er
 		return Task{}, e
 	}
 	t := Task{ID: domain.ID("run"), ProjectID: project, Kind: kind, Status: "queued", Input: b, Limits: limits, Steps: []Step{}, CostBasis: "unknown", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	if r.localKinds[kind] {
+		t.Local = true
+		t.CostBasis = "local-no-model"
+	}
 	if limits.TextUSD > 0 || limits.ImageUSD > 0 {
 		t.CostBasis = "user-estimate-not-invoice"
 	}
@@ -299,6 +340,9 @@ func (r *Runner) launch(t Task, allowUnknown bool, retryWork ...RetryWork) {
 			}
 		}
 		out, e := r.handlers[t.Kind](ctx, x)
+		if e == nil && t.Local {
+			e = ctx.Err()
+		}
 		if e != nil {
 			x.Task.Error = e.Error()
 			x.Task.Status = "failed"
@@ -405,7 +449,9 @@ func (r *Runner) Retry(id string, confirmUnknown bool, maxRetries *int, expected
 			work.Images = max(work.Images, 1)
 		}
 	}
-	if r.retryPlanner != nil {
+	if t.Local {
+		work = RetryWork{}
+	} else if r.retryPlanner != nil {
 		work, err = r.retryPlanner(t)
 		if err != nil {
 			return t, err
@@ -483,6 +529,68 @@ func (x *Execution) Step(ctx context.Context, id, kind, hash string, skills any,
 	return x.StepWithTool(ctx, id, kind, "", hash, skills, image, fn)
 }
 
+// LocalStep is available only to an explicitly registered local workflow. It
+// never passes through provider authorization, charges a request, or treats
+// cancellation as an uncertain remote outcome. Inputs still bind checkpoints.
+func (x *Execution) LocalStep(ctx context.Context, id, hash string, fn func(context.Context) (any, error)) (json.RawMessage, error) {
+	if !x.Task.Local || !x.runner.localKinds[x.Task.Kind] {
+		return nil, fmt.Errorf("LOCAL_STEP_DENIED")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	index, attempt := -1, 1
+	for i, step := range x.Task.Steps {
+		if step.ID != id {
+			continue
+		}
+		index = i
+		if !step.Local || step.InputHash != hash {
+			return nil, fmt.Errorf("CHECKPOINT_INPUT_CHANGED: 本地输入或转换器版本已变化")
+		}
+		if step.Status == "succeeded" {
+			x.Task.Steps[i].CacheHit = true
+			if err := x.runner.save(x.Task, "step.cache_hit"); err != nil {
+				return nil, err
+			}
+			return step.Output, nil
+		}
+		attempt = step.Attempt + 1
+		break
+	}
+	step := Step{ID: id, Kind: "local", Local: true, Status: "running", InputHash: hash, Attempt: attempt, StartedAt: time.Now().UTC().Format(time.RFC3339Nano), LeaseUntil: time.Now().Add(35 * time.Minute).UTC().Format(time.RFC3339Nano)}
+	if index < 0 {
+		index = len(x.Task.Steps)
+		x.Task.Steps = append(x.Task.Steps, step)
+	} else {
+		x.Task.Steps[index] = step
+	}
+	if err := x.runner.save(x.Task, "step.started"); err != nil {
+		return nil, err
+	}
+	out, err := fn(ctx)
+	if err == nil {
+		err = ctx.Err()
+	}
+	step = x.Task.Steps[index]
+	step.FinishedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	if err == nil {
+		step.Output, err = json.Marshal(out)
+	}
+	step.Status = "succeeded"
+	if err != nil {
+		step.Status, step.Error = "failed", err.Error()
+		if ctx.Err() != nil {
+			step.Status = "cancelled"
+		}
+	}
+	x.Task.Steps[index] = step
+	if saveErr := x.runner.save(x.Task, "step."+step.Status); saveErr != nil {
+		return nil, saveErr
+	}
+	return step.Output, err
+}
+
 func (x *Execution) StepWithTool(ctx context.Context, id, kind, tool, hash string, skills any, image bool, fn func(context.Context) (any, error)) (json.RawMessage, error) {
 	return x.step(ctx, id, kind, tool, hash, skills, image, nil, fn)
 }
@@ -519,6 +627,9 @@ func (x *Execution) StepWithContract(ctx context.Context, id, kind, tool, hash s
 }
 
 func (x *Execution) step(ctx context.Context, id, kind, tool, hash string, skills any, image bool, contractInput *json.RawMessage, fn func(context.Context) (any, error)) (json.RawMessage, error) {
+	if x.Task.Local {
+		return nil, fmt.Errorf("LOCAL_PROVIDER_DENIED: 本地任务不能发起模型步骤")
+	}
 	if e := ctx.Err(); e != nil {
 		return nil, e
 	}

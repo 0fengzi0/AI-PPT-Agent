@@ -39,15 +39,16 @@ type Service struct {
 	uploads   map[string]*Upload
 }
 type Upload struct {
-	Project  string
-	Revision int
-	Format   string
-	Path     string
-	Bytes    []byte
-	Next     int
-	SHA      string
-	Size     int
-	Created  time.Time
+	ImportReports []json.RawMessage
+	Project       string
+	Revision      int
+	Format        string
+	Path          string
+	Bytes         []byte
+	Next          int
+	SHA           string
+	Size          int
+	Created       time.Time
 }
 type Response struct {
 	Result any       `json:"result,omitempty"`
@@ -76,7 +77,7 @@ func (s *Service) Invoke(method string, raw string) Response {
 	// Deletion excludes foreground project mutations; the runner separately
 	// guards background work and holds its launch lock until deletion finishes.
 	switch strings.SplitN(method, ".", 2)[0] {
-	case "Project", "Scene", "Asset", "Reference", "Review", "Record", "Export", "Run", "Template":
+	case "Project", "Scene", "Asset", "Reference", "Review", "Record", "Export", "Run", "Template", "Import":
 		if method == "Project.Delete" {
 			s.projectMu.Lock()
 			defer s.projectMu.Unlock()
@@ -117,6 +118,7 @@ type request struct {
 	Sequence     int              `json:"sequence"`
 	ExportID     string           `json:"exportId"`
 	DeleteFiles  bool             `json:"deleteFiles"`
+	AllowLossy   bool             `json:"allowLossy"`
 }
 
 func (s *Service) invoke(method string, raw []byte) (any, error) {
@@ -141,6 +143,8 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		}
 	}
 	switch method {
+	case "Import.Start":
+		return s.startPPTXImport(raw)
 	case "Review.Stage":
 		if e := schemas.ValidatePresentationReview(raw, "#/$defs/captureRequest"); e != nil {
 			return nil, e
@@ -172,6 +176,9 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		}
 		if task.Kind == "review" {
 			return s.previewReview(task)
+		}
+		if task.Kind == "import-pptx" {
+			return s.previewPPTXImport(task)
 		}
 		var c Candidate
 		if e = json.Unmarshal(task.Output, &c); e != nil {
@@ -277,6 +284,9 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 		}
 		if task.Status != "succeeded" {
 			return nil, fmt.Errorf("RUN_NOT_COMPLETE")
+		}
+		if task.Kind == "import-pptx" {
+			return s.applyPPTXImport(task, r.AllowLossy)
 		}
 		var candidate Candidate
 		if e = json.Unmarshal(task.Output, &candidate); e != nil {
@@ -436,7 +446,22 @@ func (s *Service) invoke(method string, raw []byte) (any, error) {
 				problems = append(problems, domain.Problem{Code: "ASSET_MISSING", Message: a.ID, Severity: "error"})
 			}
 		}
-		return map[string]any{"revision": d.Revision, "issues": problems, "structure": "passed", "htmlVisual": "unchecked", "nativeVisual": "unchecked", "officeEditing": "unchecked", "fontNotice": "字体及换行须在目标 Office 实际检查；未验证不视为通过。"}, nil
+		reports, e := s.Store.Records(r.ProjectID, "pptx-import")
+		if e != nil {
+			return nil, e
+		}
+		for _, raw := range reports {
+			var report struct {
+				RequiresConsent bool `json:"requiresConsent"`
+			}
+			if e = json.Unmarshal(raw, &report); e != nil {
+				return nil, e
+			}
+			if report.RequiresConsent {
+				problems = append(problems, domain.Problem{Code: "IMPORT_LIMITATIONS", Severity: "warning", Message: "此项目来自有损PPTX导入，部分源样式或对象未保留。请在导入报告中核对。"})
+			}
+		}
+		return map[string]any{"revision": d.Revision, "issues": problems, "importReports": reports, "structure": "passed", "htmlVisual": "unchecked", "nativeVisual": "unchecked", "officeEditing": "unchecked", "fontNotice": "字体及换行须在目标 Office 实际检查；未验证不视为通过。"}, nil
 	case "Export.Begin":
 		return s.beginExport(r)
 	case "Export.Chunk":
@@ -571,9 +596,22 @@ func (s *Service) beginExport(r request) (any, error) {
 			return nil, fmt.Errorf("CANCELLED: 取消保存")
 		}
 	}
+	// Source archives are immutable even if selected in the save dialog.
+	absTarget, e := filepath.Abs(target)
+	if e != nil {
+		return nil, e
+	}
+	sourceDir := filepath.Join(p.Info.Directory, "sources")
+	if rel, err := filepath.Rel(sourceDir, absTarget); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return nil, fmt.Errorf("EXPORT_SOURCE_PROTECTED: 请另存新文件，不能覆盖项目的原稿副本")
+	}
+	importReports, e := s.Store.Records(r.ProjectID, "pptx-import")
+	if e != nil {
+		return nil, e
+	}
 	id := domain.ID("export")
 	s.mu.Lock()
-	s.uploads[id] = &Upload{Project: r.ProjectID, Revision: d.Revision, Format: r.Format, Path: target, Size: r.Size, SHA: r.SHA, Created: time.Now()}
+	s.uploads[id] = &Upload{Project: r.ProjectID, Revision: d.Revision, Format: r.Format, Path: target, Size: r.Size, SHA: r.SHA, Created: time.Now(), ImportReports: importReports}
 	s.mu.Unlock()
 	return map[string]any{"exportId": id, "revision": d.Revision, "chunkBytes": 512 << 10}, nil
 }
@@ -612,6 +650,9 @@ func (s *Service) finishExport(id string) (any, error) {
 		return nil, fmt.Errorf("EXPORT_SAVE_FAILED: %w", e)
 	}
 	report := map[string]any{"path": u.Path, "sha256": digest, "revision": u.Revision, "bytes": u.Size, "structure": "passed", "htmlVisual": "unchecked", "nativeVisual": "unchecked", "officeEditing": "unchecked", "createdAt": time.Now().UTC().Format(time.RFC3339)}
+	if len(u.ImportReports) > 0 {
+		report["importReports"] = u.ImportReports
+	}
 	_ = s.Store.PutRecord(u.Project, "export", id, report)
 	b, _ := json.MarshalIndent(report, "", "  ")
 	_ = os.WriteFile(u.Path+".report.json", b, 0600)

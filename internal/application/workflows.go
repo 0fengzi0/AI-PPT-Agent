@@ -3,6 +3,7 @@ package application
 import (
 	"ai-ppt-agent/internal/domain"
 	"ai-ppt-agent/internal/harness"
+	"ai-ppt-agent/internal/imports"
 	"ai-ppt-agent/internal/providers"
 	"ai-ppt-agent/internal/skills"
 	"ai-ppt-agent/internal/templates"
@@ -47,12 +48,13 @@ type WorkflowInput struct {
 	Review              *ReviewInput       `json:"review,omitempty"`
 }
 type Candidate struct {
-	BaseRevision int              `json:"baseRevision"`
-	Deck         *domain.Deck     `json:"deck,omitempty"`
-	Commands     []domain.Command `json:"commands,omitempty"`
-	Scope        *domain.Scope    `json:"scope,omitempty"`
-	Explanation  string           `json:"explanation"`
-	ReviewStatus string           `json:"reviewStatus"`
+	ImportReport *imports.ImportReport `json:"importReport,omitempty"`
+	BaseRevision int                   `json:"baseRevision"`
+	Deck         *domain.Deck          `json:"deck,omitempty"`
+	Commands     []domain.Command      `json:"commands,omitempty"`
+	Scope        *domain.Scope         `json:"scope,omitempty"`
+	Explanation  string                `json:"explanation"`
+	ReviewStatus string                `json:"reviewStatus"`
 }
 
 func hash(v any) string {
@@ -109,6 +111,7 @@ func (s *Service) initializeWorkflows() error {
 	s.Runs.Register("edit", s.edit)
 	s.Runs.Register("template", s.analyzeTemplate)
 	s.Runs.Register("review", s.review)
+	s.Runs.RegisterLocal("import-pptx", s.importPPTX)
 	return nil
 }
 func (s *Service) prepareWorkflow(project, kind string, in WorkflowInput) (WorkflowInput, error) {

@@ -307,7 +307,13 @@ func (s *Store) Snapshot(id string, rev int) (domain.Deck, error) {
 	defer p.Unlock()
 	return snapshot(p, rev)
 }
-func commit(p *Project, base int, d domain.Deck, origin, summary string, undo, redo []int) error {
+
+type RevisionRecord struct {
+	Kind, ID string
+	Value    any
+}
+
+func commit(p *Project, base int, d domain.Deck, origin, summary string, undo, redo []int, records ...RevisionRecord) error {
 	if e := d.Validate(); e != nil {
 		return e
 	}
@@ -339,6 +345,15 @@ func commit(p *Project, base int, d domain.Deck, origin, summary string, undo, r
 	redoBytes, _ := json.Marshal(redo)
 	if _, e = tx.Exec("INSERT INTO history_state VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET undo=excluded.undo,redo=excluded.redo", undoBytes, redoBytes); e != nil {
 		return e
+	}
+	for _, record := range records {
+		value, err := json.Marshal(record.Value)
+		if err != nil {
+			return err
+		}
+		if _, err = tx.Exec("INSERT INTO records VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET payload=excluded.payload", record.Kind, record.ID, value); err != nil {
+			return err
+		}
 	}
 	if e = tx.Commit(); e != nil {
 		return e
@@ -373,6 +388,12 @@ func (s *Store) Apply(id string, base int, commands []domain.Command, scope *dom
 	return next, nil
 }
 func (s *Store) Replace(id string, base int, next domain.Deck, origin, summary string) (domain.Deck, error) {
+	return s.ReplaceWithRecords(id, base, next, origin, summary)
+}
+
+// ReplaceWithRecords commits provenance/diagnostics with the same revision so
+// a saved import cannot lose its limitations if a later write fails.
+func (s *Store) ReplaceWithRecords(id string, base int, next domain.Deck, origin, summary string, records ...RevisionRecord) (domain.Deck, error) {
 	p, e := s.Project(id)
 	if e != nil {
 		return domain.Deck{}, e
@@ -388,7 +409,7 @@ func (s *Store) Replace(id string, base int, next domain.Deck, origin, summary s
 	}
 	next.Revision = base + 1
 	next.SchemaVersion = domain.SceneVersion
-	if e = commit(p, base, next, origin, summary, append(append([]int{}, p.history...), base), nil); e != nil {
+	if e = commit(p, base, next, origin, summary, append(append([]int{}, p.history...), base), nil, records...); e != nil {
 		return current, e
 	}
 	_ = s.register(p.Info)

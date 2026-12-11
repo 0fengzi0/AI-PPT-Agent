@@ -2,7 +2,7 @@
 
 一个以 Go 为后端、HTML 为编辑界面的跨平台桌面 AI 演示文稿创作平台。平台通过可恢复、可观察的 Harness 编排 LLM、视觉理解和图片生成 API，将用户想法与资料转化为设计参考图、可编辑网页幻灯片和本地 PPTX。
 
-**当前状态（2026-12-11）：已有可运行 Windows 开发版，包含项目/设置、持久 Harness、多模块 Skills 与提示词编辑、逐页生图重建、可视化编辑、对话/标注修改、任务通知与手动重试、动画设计与逐步演示、基础模板分析复用、HTML/PPTX 导出。真实 AI 与 Office 验收进行中；已实现不等于全部验收通过。Windows 构建号按北京时间生成。启动、使用和验收说明见 [运行与验收](docs/19-running-and-testing.md)。**
+**当前状态（2026-12-11）：已有可运行 Windows 开发版，包含项目/设置、持久 Harness、多模块 Skills 与提示词编辑、逐页生图重建、可视化编辑、对话/标注修改、任务通知与手动重试、动画设计与逐步演示、基础模板分析复用、已有 PPTX 有限对象导入编辑、HTML/PPTX 导出。真实 AI 与 Office 验收进行中；已实现不等于全部验收通过。Windows 构建号按北京时间生成。启动、使用和验收说明见 [运行与验收](docs/19-running-and-testing.md)。**
 
 ## 产品流程
 
@@ -20,6 +20,8 @@ flowchart LR
     J[上传 PPTX / PDF / 图片] --> T[模板分析与模板库]
     T --> C
     T --> E
+    O[已有 PPTX 原稿] --> Q[本地导入 / 页面与限制确认]
+    Q --> E
     F --> P[动画设计 / 网页演示]
     P -.后续阶段.-> K[PDF / 图片 / 视频]
 ```
@@ -79,6 +81,7 @@ flowchart LR
 | [多素材卡恢复验证](docs/22-asset-sheet-recovery-test.md) | 被遮挡或污染的局部素材参考重建、素材卡、本地裁切与技能更新 |
 | [动画设计与实现](docs/23-animation-design.md) | 对象效果、触发顺序、预览/演示、原生 PPTX 动画与验证边界 |
 | [截图质检与 WPS 续验](docs/24-review-and-wps-acceptance.md) | 浏览器23项、真实AI合成缺陷样例、WPS原生数据编辑与三效果实播 |
+| [现有 PPT 导入编辑](docs/25-pptx-import-edit-assessment.md) | 原始评估、有限对象导入实现、浏览器闭环与 WPS 编辑证据及保真边界 |
 | [oh-my-ppt 与 Skills 设计参考](docs/20-skill-design-reference.md) | 固定源码对照、技能/风格/版式分工、设计规范与实施建议；尚未改造运行时 |
 
 界面预览：[离线可点击线框稿](docs/ui/app-wireframes.html)。用浏览器打开即可切换首页、新建、大纲、生成、编辑器、模板、任务、设置、导出与差异等页面；无需安装依赖。原型只演示导航、面板和部分状态，不连接 API、不保存项目、不生成 PPTX。
@@ -88,6 +91,8 @@ flowchart LR
 机器可读草案：[Deck Scene Schema](schemas/deck.schema.json)；不依赖外部素材的三页示例：[minimal.deck.json](examples/decks/minimal.deck.json)。契约由 Go Schema 校验器约束，HTML/PPTX 适配器已实现；示例不是完整功能验收。
 
 ## 下一步
+
+2026-12-11 新增首页“导入 PPTX”：在本机读取原稿，按选页生成候选，查看页面与限制后应用到可编辑项目。支持普通文字、实心基本形状、PNG/JPEG、简单表格与基础继承/组合，原稿另存独立副本，限制继续出现在导出报告中。浏览器18项闭环及合成样本的 WPS 原生修改、保存、新进程重开通过；复杂文稿保真、微软 PowerPoint 与其他平台尚未验收。操作和复现见[导入说明](docs/19-running-and-testing.md#已有-pptx-导入编辑2026-12-11)。
 
 2026-12-11 修复从中文或空格目录启动后提示找不到 `deck.json` 的问题，统一内置校验规则的内存资源标识，消除对启动目录的依赖。四类目录首次校验及中文路径下创建、编辑、重启重开、撤销/重做的后端回归通过；Windows原生窗口已验证中文目录创建与改字保存。修复版为 `dist/AI-PPT-Agent-V261211_180701.exe`，操作与验收边界见[中文路径修复](docs/19-running-and-testing.md#中文路径修复2026-12-11)。
 

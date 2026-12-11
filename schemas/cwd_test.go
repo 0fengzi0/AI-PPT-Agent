@@ -105,6 +105,7 @@ func validateEmbeddedSchemaFixtures(t *testing.T, fixtures string) {
 		{"skill-get", read("skill-prompts/get.request.json"), fragment(ValidateSkillPrompt, "#/$defs/getRequest")},
 		{"skill-save", read("skill-prompts/save.request.json"), fragment(ValidateSkillPrompt, "#/$defs/saveRequest")},
 		{"skill-reset", read("skill-prompts/reset.request.json"), fragment(ValidateSkillPrompt, "#/$defs/resetRequest")},
+		{"pptx-import", read("pptx-import/start.request.json"), ValidatePPTXImport},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

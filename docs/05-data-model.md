@@ -65,6 +65,7 @@ Schema 的 `frame` 描述正文上/下边界；`referenceRegion` 描述参考图
 ├── project.json                 # 项目标识、格式版本、数据库相对位置
 ├── project.db                   # 编辑模型和任务状态的唯一持久真相
 ├── assets/sha256/<digest>.<ext>  # 不可变原始/生成素材
+├── sources/sha256/<digest>.pptx  # 已导入原稿的独立不可变副本
 ├── artifacts/<artifact-id>/     # 不可变的图、检查结果和导出快照
 ├── previews/                    # 可重建缓存
 ├── web/                        # 当前 HTML 包的派生产物
@@ -74,6 +75,8 @@ Schema 的 `frame` 描述正文上/下边界；`referenceRegion` 描述参考图
 ```
 
 `project.json` 只作引导，不维护第二份当前 Scene；`deck.json` 等交换快照由数据库导出，修改后必须通过导入/编辑命令才生效。源代码仓库不承载用户项目。
+
+2026-12-11 原稿导入保存 `source` 记录（ID、文件名、受限相对路径、字节数和SHA-256）。读取检查普通文件、长度及摘要，不依赖上传位置。候选按页暂存图片，应用时以 `ReplaceWithRecords` 将Scene及 `pptx-import` 诊断写入同一数据库事务；失败回滚当前修订，可能保留未引用的自有暂存文件。来源不进入Scene图片素材列表；删除项目数据时只清除本应用拥有且验证通过的来源副本，保留用户原文件和导出。当前应用级Harness任务实际保存在应用数据库，来源/诊断及Scene保存在项目数据库；便携备份仍按后续完整归档能力单独验收。
 
 ## 7. 持久化与备份
 
